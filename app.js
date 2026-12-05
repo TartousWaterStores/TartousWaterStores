@@ -1,5 +1,5 @@
 "use strict";
-const API = "https://script.google.com/macros/s/AKfycbwNvvHsflobI5nvXUH-xjSOfGBxrSbkstb2soYWnb60zCjauW6-blWPgGYZqyiDaeurzw/exec";
+const API = "https://script.google.com/macros/s/AKfycbwcXQsPcDyOr-94Tw7HWGsnWinoT23Gv2-YJRY7-7xGVyZMpcH-_5WmTAoeoVb2M2AQPg/exec";
 const PAGE = 50, IDLE_MS = 15 * 60 * 1000, PENDING_KEY = "wms_pending_ops";
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -49,7 +49,7 @@ const S = {
   data: { items: [], ops: [], truncated: false },
   users: [], editLog: [], backups: [], autoBackup: false,
   pg: {},
-  sort: { movs: { col: 0, dir: -1 }, reports: { col: 0, dir: -1 }, items: { col: 0, dir: 1 }, cats: { col: 0, dir: 1 }, docs: { col: 0, dir: 1 }, ents: { col: 0, dir: 1 } },
+  sort: { movs: { col: 0, dir: -1 }, reports: { col: 0, dir: -1 }, avail: { col: 0, dir: 1 }, unavail: { col: 0, dir: 1 }, items: { col: 0, dir: 1 }, cats: { col: 0, dir: 1 }, docs: { col: 0, dir: 1 }, ents: { col: 0, dir: 1 } },
   filters: {
     movs: { type: "", status: "", item: "", doc: "", entity: "", user: "", dateFrom: "", dateTo: "", q: "" },
     reports: { type: "", status: "", item: "", doc: "", entity: "", user: "", dateFrom: "", dateTo: "", q: "" }
@@ -60,13 +60,13 @@ const S = {
 const TITLES = {
   cats: "التصنيفات", items: "المواد", docs: "المستندات", ents: "الجهات", whs: "المستودعات",
   movs: "جدول الحركات", roll: "تدوير الرصيد",
-  reports: "تقرير الحركات", log: "سجل العمليات",
+  reports: "تقرير الحركات", avail: "تقرير المواد المتوفرة", unavail: "تقرير المواد غير المتوفرة", log: "سجل العمليات",
   users: "المستخدمون", backup: "النسخ الاحتياطي"
 };
 const MAIN_GROUPS = {
   master: ["cats", "items", "docs", "ents", "whs"],
   ops: ["movs", "roll"],
-  reports: ["reports", "log"],
+  reports: ["reports", "avail", "unavail", "log"],
   settings: ["users", "backup"]
 };
 const ADMIN_NAV = ["roll", "users", "log", "whs", "backup"];
@@ -74,7 +74,7 @@ const NO_WH_PICKER = ["cats", "docs", "ents", "whs", "users", "backup"];
 
 let idleT, toastT, pend = 0, syncing = false;
 
-/* ========== اتصال (بدون Polling) ========== */
+/* ========== اتصال ========== */
 function busy(on) { pend = Math.max(0, pend + (on ? 1 : -1)); $("bar").hidden = pend <= 0; }
 async function call(action, data) {
   busy(true);
@@ -144,6 +144,8 @@ function applyLightMoveResult(action, j, whId) {
   else if (S.currentNav === "items") paintItems();
   else if (S.currentNav === "ents") paintEnts();
   else if (S.currentNav === "reports") paintReports();
+  else if (S.currentNav === "avail") paintAvail();
+  else if (S.currentNav === "unavail") paintUnavail();
 }
 
 /* ========== المزامنة التلقائية للحركات المعلّقة ========== */
@@ -163,7 +165,6 @@ async function syncPendingOps(manual) {
       } else if (j.networkError) {
         break;
       } else {
-        /* خطأ منطقي من السيرفر (مثلاً الرصيد لا يكفي)، نحذفها من الطابور وننبه المستخدم */
         removePendingOp(item.clientUuid);
         toast("فشلت مزامنة حركة معلقة: " + (j.message || ""), false);
       }
@@ -177,6 +178,16 @@ async function syncPendingOps(manual) {
 }
 
 window.addEventListener("online", () => { syncPendingOps(false); });
+
+/* ========== إظهار/إخفاء كلمة المرور ========== */
+function bindShowPassword(chkId, inputIds) {
+  const chk = $(chkId);
+  if (!chk) return;
+  chk.addEventListener("change", () => {
+    const t = chk.checked ? "text" : "password";
+    inputIds.forEach(id => { const el = $(id); if (el) el.type = t; });
+  });
+}
 
 /* ========== modal ========== */
 let modalCleanup = null;
@@ -213,7 +224,7 @@ function openModal(title, bodyHtml, onSave, opts) {
   $("mdClose").addEventListener("click", close);
   $("mdCancel").addEventListener("click", close);
   $("mdSave").addEventListener("click", save);
-  const first = $("mdBody").querySelector("input:not([readonly]),select");
+  const first = $("mdBody").querySelector("input:not([readonly]):not([type=checkbox]),select");
   if (first) setTimeout(() => first.focus(), 100);
 }
 
@@ -222,6 +233,8 @@ function showLogin() { $("appView").hidden = true; $("loginView").hidden = false
 function resetIdle() { clearTimeout(idleT); if (S.user) idleT = setTimeout(() => { doLogout(true); $("loginErr").textContent = "خروج تلقائي لعدم النشاط."; }, IDLE_MS); }
 let lastAct = 0;
 ["click", "keydown", "touchstart"].forEach(ev => document.addEventListener(ev, () => { const n = Date.now(); if (n - lastAct > 5000) { lastAct = n; resetIdle(); } }, { passive: true }));
+
+bindShowPassword("lgShowPw", ["lgPass", "lgNewPass", "lgNewPass2"]);
 
 $("loginForm").addEventListener("submit", async e => {
   e.preventDefault();
@@ -247,9 +260,10 @@ $("lgChangePw").addEventListener("change", () => {
 $("btnLogout").addEventListener("click", () => doLogout(true));
 $("btnChangePw").addEventListener("click", () => {
   openModal("تغيير كلمة المرور", `<div class="form-grid">
-    <label>كلمة المرور الحالية<input id="mdOldPw" type="password" maxlength="100"></label>
-    <label>كلمة المرور الجديدة (8+ أحرف)<input id="mdNewPw" type="password" maxlength="100"></label>
-    <label>تأكيد كلمة المرور الجديدة<input id="mdNewPw2" type="password" maxlength="100"></label>
+    <label>كلمة المرور الحالية<input id="mdOldPw" type="password" maxlength="100" autocomplete="current-password"></label>
+    <label>كلمة المرور الجديدة (8+ أحرف)<input id="mdNewPw" type="password" maxlength="100" autocomplete="new-password"></label>
+    <label>تأكيد كلمة المرور الجديدة<input id="mdNewPw2" type="password" maxlength="100" autocomplete="new-password"></label>
+    <label class="chk-inline"><input type="checkbox" id="mdShowChgPw"> إظهار كلمة المرور</label>
   </div>`, async () => {
     const oldPassword = $("mdOldPw").value, newPassword = $("mdNewPw").value, newPassword2 = $("mdNewPw2").value;
     if (!oldPassword || newPassword.length < 8) { toast("أدخل كلمة المرور الحالية والجديدة (8+ أحرف).", false); return false; }
@@ -258,6 +272,7 @@ $("btnChangePw").addEventListener("click", () => {
     toast(j.message, j.ok);
     return j.ok;
   });
+  bindShowPassword("mdShowChgPw", ["mdOldPw", "mdNewPw", "mdNewPw2"]);
 });
 
 function buildWhSelector() {
@@ -271,6 +286,13 @@ function buildWhSelector() {
   }
 }
 
+function clearSearchInputs() {
+  ["mfQ", "rfQ", "catSearch", "itemSearch", "docSearch", "entSearch", "availSearch", "unavailSearch"].forEach(id => {
+    const el = $(id);
+    if (el) el.value = "";
+  });
+}
+
 function enterApp(j) {
   S.user = j.user; S.whs = j.warehouses || [];
   $("loginView").hidden = true; $("appView").hidden = false;
@@ -279,6 +301,7 @@ function enterApp(j) {
   document.querySelectorAll("[data-write]").forEach(e => e.hidden = !S.user.canWrite);
   S.currentWh = S.user.isAdmin ? "ALL" : (S.whs[0] ? S.whs[0].id : "");
   buildWhSelector();
+  clearSearchInputs();
   if (j.first) applySnapshot(j.first); else if (S.currentWh) loadSnapshot();
   nav("movs");
   resetIdle();
@@ -296,6 +319,8 @@ async function doLogout(callServer) {
   document.querySelectorAll("tbody,.pager").forEach(e => e.innerHTML = "");
   ["lgPass", "lgNewPass", "lgNewPass2"].forEach(i => $(i).value = "");
   $("lgChangePw").checked = false; $("pwExtraBox").classList.remove("show");
+  if ($("lgShowPw")) $("lgShowPw").checked = false;
+  ["lgPass", "lgNewPass", "lgNewPass2"].forEach(i => $(i).type = "password");
   showLogin();
 }
 
@@ -325,7 +350,9 @@ function nav(id) {
   else if (id === "docs") paintDocs();
   else if (id === "ents") paintEnts();
   else if (id === "whs") loadWhs();
-  else if (id === "reports") paintReports();
+  else if (id === "reports") { if ($("rfQ").value === "admin" && !S.filters.reports.q) $("rfQ").value = ""; paintReports(); }
+  else if (id === "avail") paintAvail();
+  else if (id === "unavail") paintUnavail();
   else if (id === "users") loadUsers();
   else if (id === "log") loadLog();
   else if (id === "roll") paintRoll();
@@ -364,6 +391,8 @@ document.addEventListener("click", e => {
     else if (s === "ents") paintEnts();
     else if (s === "movs") paintMovs();
     else if (s === "reports") paintReports();
+    else if (s === "avail") paintAvail();
+    else if (s === "unavail") paintUnavail();
     return;
   }
   const rowAct = e.target.closest("[data-rowact]");
@@ -400,8 +429,10 @@ function syncDropdownOptions() {
   ["mfEntity", "rfEntity"].forEach(id => { const el = $(id); if (el) { const v = el.value; el.innerHTML = entFOpts; el.value = v; } });
   ["mfUser", "rfUser"].forEach(id => { const el = $(id); if (el) { const v = el.value; el.innerHTML = userFOpts; el.value = v; } });
 
-  const cf = $("itemFilterCat");
-  if (cf) { const v = cf.value; cf.innerHTML = '<option value="">كل التصنيفات</option>' + S.master.cats.map(c => `<option value="${esc(c[1])}">${esc(c[1])}</option>`).join(""); cf.value = v; }
+  const catOpts = '<option value="">كل التصنيفات</option>' + S.master.cats.map(c => `<option value="${esc(c[1])}">${esc(c[1])}</option>`).join("");
+  ["itemFilterCat", "availFilterCat", "unavailFilterCat"].forEach(id => {
+    const el = $(id); if (el) { const v = el.value; el.innerHTML = catOpts; el.value = v; }
+  });
 }
 
 function applySnapshot(j) {
@@ -415,6 +446,8 @@ function applySnapshot(j) {
   if (S.currentNav === "movs") paintMovs();
   else if (S.currentNav === "items") paintItems();
   else if (S.currentNav === "reports") paintReports();
+  else if (S.currentNav === "avail") paintAvail();
+  else if (S.currentNav === "unavail") paintUnavail();
   else if (S.currentNav === "cats") paintCats();
   else if (S.currentNav === "docs") paintDocs();
   else if (S.currentNav === "ents") paintEnts();
@@ -512,7 +545,7 @@ $("btnMovClear").addEventListener("click", () => {
   paintMovs();
 });
 
-/* نافذة موحدة لإضافة وتعديل الحركة + Client_UUID + حفظ محلي عند انقطاع النت */
+/* نافذة موحدة لإضافة وتعديل الحركة */
 function openMoveModal(existingRow, whId) {
   const isEdit = !!existingRow;
   const targetWh = whId || S.currentWh;
@@ -552,7 +585,7 @@ function openMoveModal(existingRow, whId) {
         <select id="mdMvEnt">${entOpts}</select>
       </label>
       <label style="grid-column:1/-1">ملاحظات (اختياري)
-        <input id="mdMvNotes" maxlength="300" value="${isEdit ? esc(existingRow[7]) : ""}">
+        <input id="mdMvNotes" maxlength="300" autocomplete="off" value="${isEdit ? esc(existingRow[7]) : ""}">
       </label>
     </div>
     <div class="hint" id="mdMvBal"></div>
@@ -649,10 +682,7 @@ function openMoveModal(existingRow, whId) {
     if (!(await confirm_(confirmText, isEdit ? "تأكيد التعديل" : "تأكيد الحفظ"))) return false;
 
     const action = isEdit ? "editMove" : "addMove";
-    if (!isEdit) {
-      /* حفظ الحركة في localStorage قبل الإرسال لحمايتها من انقطاع الإنترنت */
-      enqueuePendingOp({ clientUuid, action, payload, createdAt: Date.now() });
-    }
+    if (!isEdit) enqueuePendingOp({ clientUuid, action, payload, createdAt: Date.now() });
 
     const j = await call(action, payload);
     if (j.ok && j.status === "success") {
@@ -663,7 +693,7 @@ function openMoveModal(existingRow, whId) {
     }
     if (j.networkError && !isEdit) {
       toast("انقطع الاتصال بالإنترنت — تم حفظ الحركة محلياً وسيتم إرسالها تلقائياً عند عودة الاتصال.", false);
-      return true; // إغلاق النافذة مع بقاء الحركة في localStorage لمنع التكرار
+      return true;
     }
     if (!isEdit) removePendingOp(clientUuid);
     toast(j.message || "فشل الحفظ.", false);
@@ -767,7 +797,7 @@ function paintCats() {
 $("catSearch").addEventListener("input", debounce(() => { if (S.pg.cats) S.pg.cats.page = 1; paintCats(); }, 120));
 $("btnCatClear").addEventListener("click", () => { $("catSearch").value = ""; if (S.pg.cats) S.pg.cats.page = 1; paintCats(); });
 $("btnCatNew").addEventListener("click", () => {
-  openModal("إضافة تصنيف", `<div class="form-grid"><label>اسم التصنيف<input id="mdCatName" maxlength="80"></label></div>`, async () => {
+  openModal("إضافة تصنيف", `<div class="form-grid"><label>اسم التصنيف<input id="mdCatName" maxlength="80" autocomplete="off"></label></div>`, async () => {
     const name = $("mdCatName").value.trim();
     if (!name) { toast("أدخل اسم التصنيف.", false); return false; }
     if (!(await confirm_("إضافة تصنيف «" + name + "»؟", "تأكيد الإضافة"))) return false;
@@ -778,7 +808,7 @@ $("btnCatNew").addEventListener("click", () => {
 });
 function editCatRow(id) {
   const c = S.master.cats.find(x => x[0] === id); if (!c) return;
-  openModal("تعديل تصنيف #" + id, `<div class="form-grid"><label>اسم التصنيف<input id="mdCatName" maxlength="80" value="${esc(c[1])}"></label></div>`, async () => {
+  openModal("تعديل تصنيف #" + id, `<div class="form-grid"><label>اسم التصنيف<input id="mdCatName" maxlength="80" autocomplete="off" value="${esc(c[1])}"></label></div>`, async () => {
     const name = $("mdCatName").value.trim();
     if (!name) { toast("أدخل اسم التصنيف.", false); return false; }
     if (!(await confirm_("تعديل التصنيف؟", "تأكيد التعديل"))) return false;
@@ -828,7 +858,7 @@ $("itemFilterCat").addEventListener("change", onItemFilter);
 $("btnItemClear").addEventListener("click", () => { $("itemSearch").value = ""; $("itemFilterCat").value = ""; if (S.pg.items) S.pg.items.page = 1; paintItems(); });
 $("btnItemNew").addEventListener("click", () => {
   const catsOpts = S.master.cats.map(c => `<option value="${esc(c[1])}">${esc(c[1])}</option>`).join("");
-  openModal("إضافة مادة جديدة", `<div class="form-grid"><label>اسم المادة<input id="mdName" maxlength="120"></label><label>الوحدة<input id="mdUnit" maxlength="30"></label><label>التصنيف<select id="mdCat">${catsOpts}</select></label></div>`, async () => {
+  openModal("إضافة مادة جديدة", `<div class="form-grid"><label>اسم المادة<input id="mdName" maxlength="120" autocomplete="off"></label><label>الوحدة<input id="mdUnit" maxlength="30" autocomplete="off"></label><label>التصنيف<select id="mdCat">${catsOpts}</select></label></div>`, async () => {
     const name = $("mdName").value.trim(), unit = $("mdUnit").value.trim(), category = $("mdCat").value;
     if (!name || !category) { toast("أدخل اسم المادة والتصنيف.", false); return false; }
     if (!(await confirm_("إضافة المادة «" + name + "»؟", "تأكيد الإضافة"))) return false;
@@ -840,7 +870,7 @@ $("btnItemNew").addEventListener("click", () => {
 function editItemRow(id) {
   const it = S.data.items.find(x => x[0] === id); if (!it) return;
   const catsOpts = S.master.cats.map(c => `<option value="${esc(c[1])}" ${c[1] === it[3] ? "selected" : ""}>${esc(c[1])}</option>`).join("");
-  openModal("تعديل مادة #" + id, `<div class="form-grid"><label>اسم المادة<input id="mdName" maxlength="120" value="${esc(it[1])}"></label><label>الوحدة<input id="mdUnit" maxlength="30" value="${esc(it[2])}"></label><label>التصنيف<select id="mdCat">${catsOpts}</select></label></div>`, async () => {
+  openModal("تعديل مادة #" + id, `<div class="form-grid"><label>اسم المادة<input id="mdName" maxlength="120" autocomplete="off" value="${esc(it[1])}"></label><label>الوحدة<input id="mdUnit" maxlength="30" autocomplete="off" value="${esc(it[2])}"></label><label>التصنيف<select id="mdCat">${catsOpts}</select></label></div>`, async () => {
     const name = $("mdName").value.trim(), unit = $("mdUnit").value.trim(), category = $("mdCat").value;
     if (!name || !category) { toast("أدخل اسم المادة والتصنيف.", false); return false; }
     if (!(await confirm_("تعديل المادة؟", "تأكيد التعديل"))) return false;
@@ -889,7 +919,7 @@ function paintDocs() {
 $("docSearch").addEventListener("input", debounce(() => { if (S.pg.docs) S.pg.docs.page = 1; paintDocs(); }, 120));
 $("btnDocClear").addEventListener("click", () => { $("docSearch").value = ""; if (S.pg.docs) S.pg.docs.page = 1; paintDocs(); });
 $("btnDocNew").addEventListener("click", () => {
-  openModal("إضافة مستند", `<div class="form-grid"><label>اسم المستند<input id="mdDocName" maxlength="80"></label></div>`, async () => {
+  openModal("إضافة مستند", `<div class="form-grid"><label>اسم المستند<input id="mdDocName" maxlength="80" autocomplete="off"></label></div>`, async () => {
     const name = $("mdDocName").value.trim();
     if (!name) { toast("أدخل اسم المستند.", false); return false; }
     if (!(await confirm_("إضافة مستند «" + name + "»؟", "تأكيد الإضافة"))) return false;
@@ -900,7 +930,7 @@ $("btnDocNew").addEventListener("click", () => {
 });
 function editDocRow(id) {
   const d = S.master.docs.find(x => x[0] === id); if (!d) return;
-  openModal("تعديل مستند #" + id, `<div class="form-grid"><label>اسم المستند<input id="mdDocName" maxlength="80" value="${esc(d[1])}"></label></div>`, async () => {
+  openModal("تعديل مستند #" + id, `<div class="form-grid"><label>اسم المستند<input id="mdDocName" maxlength="80" autocomplete="off" value="${esc(d[1])}"></label></div>`, async () => {
     const name = $("mdDocName").value.trim();
     if (!name) { toast("أدخل اسم المستند.", false); return false; }
     if (!(await confirm_("تعديل المستند؟", "تأكيد التعديل"))) return false;
@@ -934,7 +964,7 @@ function paintEnts() {
 $("entSearch").addEventListener("input", debounce(() => { if (S.pg.ents) S.pg.ents.page = 1; paintEnts(); }, 120));
 $("btnEntClear").addEventListener("click", () => { $("entSearch").value = ""; if (S.pg.ents) S.pg.ents.page = 1; paintEnts(); });
 $("btnEntNew").addEventListener("click", () => {
-  openModal("إضافة جهة", `<div class="form-grid"><label>اسم الجهة<input id="mdEntName" maxlength="100"></label></div>`, async () => {
+  openModal("إضافة جهة", `<div class="form-grid"><label>اسم الجهة<input id="mdEntName" maxlength="100" autocomplete="off"></label></div>`, async () => {
     const name = $("mdEntName").value.trim();
     if (!name) { toast("أدخل اسم الجهة.", false); return false; }
     if (!(await confirm_("إضافة جهة «" + name + "»؟", "تأكيد الإضافة"))) return false;
@@ -945,7 +975,7 @@ $("btnEntNew").addEventListener("click", () => {
 });
 function editEntRow(id) {
   const e = S.master.ents.find(x => x[0] === id); if (!e) return;
-  openModal("تعديل جهة #" + id, `<div class="form-grid"><label>اسم الجهة<input id="mdEntName" maxlength="100" value="${esc(e[1])}"></label></div>`, async () => {
+  openModal("تعديل جهة #" + id, `<div class="form-grid"><label>اسم الجهة<input id="mdEntName" maxlength="100" autocomplete="off" value="${esc(e[1])}"></label></div>`, async () => {
     const name = $("mdEntName").value.trim();
     if (!name) { toast("أدخل اسم الجهة.", false); return false; }
     if (!(await confirm_("تعديل اسم الجهة؟", "تأكيد التعديل"))) return false;
@@ -981,7 +1011,7 @@ async function loadWhs() {
   paint("whs", j.warehouses, w => `<tr><td>${esc(w.id)}</td><td>${esc(w.name)}</td><td><span class="tag ${w.status === "نشط" ? "in" : "out"}">${esc(w.status)}</span></td><td>${esc(w.createdAt)}</td>${actionsHtml(w.id, { edit: true, del: true })}</tr>`, 5);
 }
 $("btnWhNew").addEventListener("click", () => {
-  openModal("إنشاء مستودع جديد", `<div class="form-grid"><label>اسم المستودع<input id="mdWhName" maxlength="80"></label></div>`, async () => {
+  openModal("إنشاء مستودع جديد", `<div class="form-grid"><label>اسم المستودع<input id="mdWhName" maxlength="80" autocomplete="off"></label></div>`, async () => {
     const name = $("mdWhName").value.trim();
     if (!name) { toast("أدخل اسم المستودع.", false); return false; }
     if (!(await confirm_("سيتم إنشاء ملف Google Sheet جديد باسم «مستودع - " + name + "». متابعة؟", "تأكيد الإنشاء"))) return false;
@@ -992,7 +1022,7 @@ $("btnWhNew").addEventListener("click", () => {
 });
 function editWhRow(id) {
   const w = (S._whList || []).find(x => x.id === id); if (!w) return;
-  openModal("تعديل مستودع #" + id, `<div class="form-grid"><label>اسم المستودع<input id="mdWhName" maxlength="80" value="${esc(w.name)}"></label><label>الحالة<select id="mdWhStatus"><option ${w.status === "نشط" ? "selected" : ""}>نشط</option><option ${w.status === "متوقف" ? "selected" : ""}>متوقف</option></select></label></div>`, async () => {
+  openModal("تعديل مستودع #" + id, `<div class="form-grid"><label>اسم المستودع<input id="mdWhName" maxlength="80" autocomplete="off" value="${esc(w.name)}"></label><label>الحالة<select id="mdWhStatus"><option ${w.status === "نشط" ? "selected" : ""}>نشط</option><option ${w.status === "متوقف" ? "selected" : ""}>متوقف</option></select></label></div>`, async () => {
     const name = $("mdWhName").value.trim(), status = $("mdWhStatus").value;
     if (!name) { toast("أدخل اسم المستودع.", false); return false; }
     if (!(await confirm_("تعديل المستودع؟", "تأكيد التعديل"))) return false;
@@ -1053,7 +1083,56 @@ $("btnRepExp").addEventListener("click", async () => {
   exportXls("تقرير_الحركات", head, rows);
 });
 
-/* ========== المستخدمون ========== */
+/* ========== تقرير المتوفر وتقرير غير المتوفر ========== */
+function getAvailRows() {
+  const q = ($("availSearch").value || "").toLowerCase(), fc = $("availFilterCat").value;
+  let rows = S.data.items.filter(r => (Number(r[5]) || 0) > 0);
+  if (fc) rows = rows.filter(r => r[3] === fc);
+  if (q) rows = rows.filter(r => (r[0] + " " + r[1] + " " + r[3]).toLowerCase().includes(q));
+  return sortRows(rows, S.sort.avail);
+}
+function paintAvail() {
+  const rows = getAvailRows(), isAll = S.currentWh === "ALL";
+  const totalQty = rows.reduce((acc, r) => acc + (Number(r[5]) || 0), 0);
+  $("availSum").innerHTML = `${isAll ? "إجمالي المواد المتوفرة في جميع المستودعات" : "المواد المتوفرة في المستودع المحدد"}: <b>${rows.length}</b> مادة | إجمالي الكميات: <b>${totalQty}</b>`;
+  $("availHead").innerHTML = sortHeaders(["الرقم التسلسلي", "اسم المادة", "الوحدة", "التصنيف", "أول المدة", isAll ? "العدد الكلي المتوفر" : "الكمية المتوفرة"], "avail");
+  paint("avail", rows, r => `<tr><td class="num">${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td class="num">${r[6] === 1 ? esc(r[4]) : "-"}</td><td class="num"><span class="tag in"><b>${esc(r[5])}</b></span></td></tr>`, 6);
+}
+const onAvailFilter = debounce(() => { if (S.pg.avail) S.pg.avail.page = 1; paintAvail(); }, 120);
+$("availSearch").addEventListener("input", onAvailFilter);
+$("availFilterCat").addEventListener("change", onAvailFilter);
+$("btnAvailClear").addEventListener("click", () => { $("availSearch").value = ""; $("availFilterCat").value = ""; if (S.pg.avail) S.pg.avail.page = 1; paintAvail(); });
+$("btnAvailPrint").addEventListener("click", () => window.print());
+$("btnAvailExp").addEventListener("click", () => {
+  const isAll = S.currentWh === "ALL";
+  const rows = getAvailRows().map(r => [r[0], r[1], r[2], r[3], r[6] === 1 ? r[4] : "-", r[5] || "0"]);
+  exportXls("تقرير_المتوفر", ["الرقم التسلسلي", "اسم المادة", "الوحدة", "التصنيف", "رصيد أول المدة", isAll ? "العدد الكلي المتوفر" : "الكمية المتوفرة"], rows);
+});
+
+function getUnavailRows() {
+  const q = ($("unavailSearch").value || "").toLowerCase(), fc = $("unavailFilterCat").value;
+  let rows = S.data.items.filter(r => (Number(r[5]) || 0) <= 0);
+  if (fc) rows = rows.filter(r => r[3] === fc);
+  if (q) rows = rows.filter(r => (r[0] + " " + r[1] + " " + r[3]).toLowerCase().includes(q));
+  return sortRows(rows, S.sort.unavail);
+}
+function paintUnavail() {
+  const rows = getUnavailRows(), isAll = S.currentWh === "ALL";
+  $("unavailSum").innerHTML = `${isAll ? "المواد غير المتوفرة أبداً في كل المستودعات" : "المواد غير المتوفرة في المستودع المحدد"}: <b>${rows.length}</b> مادة`;
+  $("unavailHead").innerHTML = sortHeaders(["الرقم التسلسلي", "اسم المادة", "الوحدة", "التصنيف", "أول المدة", "الرصيد الحالي"], "unavail");
+  paint("unavail", rows, r => `<tr><td class="num">${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td class="num">${r[6] === 1 ? esc(r[4]) : '<span class="warn">غير محدد</span>'}</td><td class="num"><span class="tag out">0</span></td></tr>`, 6);
+}
+const onUnavailFilter = debounce(() => { if (S.pg.unavail) S.pg.unavail.page = 1; paintUnavail(); }, 120);
+$("unavailSearch").addEventListener("input", onUnavailFilter);
+$("unavailFilterCat").addEventListener("change", onUnavailFilter);
+$("btnUnavailClear").addEventListener("click", () => { $("unavailSearch").value = ""; $("unavailFilterCat").value = ""; if (S.pg.unavail) S.pg.unavail.page = 1; paintUnavail(); });
+$("btnUnavailPrint").addEventListener("click", () => window.print());
+$("btnUnavailExp").addEventListener("click", () => {
+  const rows = getUnavailRows().map(r => [r[0], r[1], r[2], r[3], r[6] === 1 ? r[4] : "غير محدد", r[5] || "0"]);
+  exportXls("تقرير_غير_المتوفر", ["الرقم التسلسلي", "اسم المادة", "الوحدة", "التصنيف", "رصيد أول المدة", "الرصيد الحالي"], rows);
+});
+
+/* ========== المستخدمون (بدون بريد إلكتروني + إظهار كلمة المرور + منع autofill) ========== */
 function buildWhDropdownHtml(selectedIds) {
   const sel = new Set((selectedIds || []).map(String));
   const label = sel.size ? S.whs.filter(w => sel.has(String(w.id))).map(w => w.name).join("، ") : "اختر المستودعات…";
@@ -1075,14 +1154,14 @@ function bindUserRoleAndWh() {
 async function loadUsers() {
   const j = await call("listUsers", {}); if (!j.ok) return toast(j.message, false);
   S.users = j.users;
-  $("usersHead").innerHTML = "<th>المعرف</th><th>اسم المستخدم</th><th>الاسم الكامل</th><th>البريد</th><th>الصلاحية</th><th>المستودعات</th><th>حالة الاتصال</th><th></th>";
+  $("usersHead").innerHTML = "<th>المعرف</th><th>اسم المستخدم</th><th>الاسم الكامل</th><th>الصلاحية</th><th>المستودعات</th><th>حالة الاتصال</th><th></th>";
   paint("users", S.users, u => {
     const whNames = u.role === "مدير" ? "الكل" : u.warehouses.map(wid => { const f = S.whs.find(w => String(w.id) === String(wid)); return f ? f.name : wid; }).join("، ");
     const statusHtml = u.online
       ? `<span class="tag in">متصل حالياً</span>${u.isSelf ? "" : ` <button class="btn-sm danger" data-rowact="kick" data-id="${esc(u.username)}" title="فصل المستخدم">فصل</button>`}`
       : `<span class="tag">غير متصل</span>`;
-    return `<tr><td>${esc(u.id)}</td><td>${esc(u.username)}</td><td>${esc(u.fullName)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td>${esc(whNames)}</td><td>${statusHtml}</td>${actionsHtml(u.id, { edit: true, del: true })}</tr>`;
-  }, 8);
+    return `<tr><td>${esc(u.id)}</td><td>${esc(u.username)}</td><td>${esc(u.fullName)}</td><td>${esc(u.role)}</td><td>${esc(whNames)}</td><td>${statusHtml}</td>${actionsHtml(u.id, { edit: true, del: true })}</tr>`;
+  }, 7);
 }
 async function kickOnlineUser(username) {
   if (!(await confirm_("فصل جلسة المستخدم «" + username + "»؟ سيُطلب منه تسجيل الدخول مجدداً.", "تأكيد الفصل"))) return;
@@ -1092,9 +1171,16 @@ async function kickOnlineUser(username) {
 }
 $("btnUserRef").addEventListener("click", loadUsers);
 $("btnUserNew").addEventListener("click", () => {
-  openModal("إضافة مستخدم", `<div class="form-grid"><label>اسم المستخدم<input id="mdUsName" maxlength="40"></label><label>الاسم الكامل<input id="mdUsFull" maxlength="80"></label><label>البريد الإلكتروني<input id="mdUsMail" type="email" maxlength="100"></label><label>كلمة المرور (8+)<input id="mdUsPass" type="password" maxlength="100"></label><label>الصلاحية<select id="mdUsRole"><option>أمين مستودع</option><option>مشاهد</option><option>مدير</option></select></label><label id="mdUsWhBox">المستودعات المسموحة${buildWhDropdownHtml([])}</label></div>`, async () => {
+  openModal("إضافة مستخدم", `<div class="form-grid">
+    <label>اسم المستخدم<input id="mdUsName" maxlength="40" autocomplete="off"></label>
+    <label>الاسم الكامل<input id="mdUsFull" maxlength="80" autocomplete="off"></label>
+    <label>كلمة المرور (8+)<input id="mdUsPass" type="password" maxlength="100" autocomplete="new-password"></label>
+    <label class="chk-inline"><input type="checkbox" id="mdShowUsPw"> إظهار كلمة المرور</label>
+    <label>الصلاحية<select id="mdUsRole"><option>أمين مستودع</option><option>مشاهد</option><option>مدير</option></select></label>
+    <label id="mdUsWhBox">المستودعات المسموحة${buildWhDropdownHtml([])}</label>
+  </div>`, async () => {
     const data = {
-      username: $("mdUsName").value.trim(), fullName: $("mdUsFull").value.trim(), email: $("mdUsMail").value.trim(),
+      username: $("mdUsName").value.trim(), fullName: $("mdUsFull").value.trim(),
       password: $("mdUsPass").value, role: $("mdUsRole").value,
       warehouses: [...$("mdUsWhWrap").querySelectorAll("input[type=checkbox]:checked")].map(c => c.value)
     };
@@ -1105,12 +1191,20 @@ $("btnUserNew").addEventListener("click", () => {
     return j.ok;
   });
   bindUserRoleAndWh();
+  bindShowPassword("mdShowUsPw", ["mdUsPass"]);
 });
 function editUserRow(id) {
   const u = S.users.find(x => x.id === id); if (!u) return;
-  openModal("تعديل مستخدم #" + id, `<div class="form-grid"><label>اسم المستخدم<input id="mdUsName" maxlength="40" value="${esc(u.username)}"></label><label>الاسم الكامل<input id="mdUsFull" maxlength="80" value="${esc(u.fullName)}"></label><label>البريد الإلكتروني<input id="mdUsMail" type="email" maxlength="100" value="${esc(u.email)}"></label><label>كلمة المرور الجديدة (اتركها فارغة لعدم التغيير)<input id="mdUsPass" type="password" maxlength="100"></label><label>الصلاحية<select id="mdUsRole"><option ${u.role === "أمين مستودع" ? "selected" : ""}>أمين مستودع</option><option ${u.role === "مشاهد" ? "selected" : ""}>مشاهد</option><option ${u.role === "مدير" ? "selected" : ""}>مدير</option></select></label><label id="mdUsWhBox">المستودعات المسموحة${buildWhDropdownHtml(u.warehouses)}</label></div>`, async () => {
+  openModal("تعديل مستخدم #" + id, `<div class="form-grid">
+    <label>اسم المستخدم<input id="mdUsName" maxlength="40" autocomplete="off" value="${esc(u.username)}"></label>
+    <label>الاسم الكامل<input id="mdUsFull" maxlength="80" autocomplete="off" value="${esc(u.fullName)}"></label>
+    <label>كلمة المرور الجديدة (اتركها فارغة لعدم التغيير)<input id="mdUsPass" type="password" maxlength="100" autocomplete="new-password"></label>
+    <label class="chk-inline"><input type="checkbox" id="mdShowUsPw"> إظهار كلمة المرور</label>
+    <label>الصلاحية<select id="mdUsRole"><option ${u.role === "أمين مستودع" ? "selected" : ""}>أمين مستودع</option><option ${u.role === "مشاهد" ? "selected" : ""}>مشاهد</option><option ${u.role === "مدير" ? "selected" : ""}>مدير</option></select></label>
+    <label id="mdUsWhBox">المستودعات المسموحة${buildWhDropdownHtml(u.warehouses)}</label>
+  </div>`, async () => {
     const data = {
-      id, username: $("mdUsName").value.trim(), fullName: $("mdUsFull").value.trim(), email: $("mdUsMail").value.trim(),
+      id, username: $("mdUsName").value.trim(), fullName: $("mdUsFull").value.trim(),
       password: $("mdUsPass").value, role: $("mdUsRole").value,
       warehouses: [...$("mdUsWhWrap").querySelectorAll("input[type=checkbox]:checked")].map(c => c.value)
     };
@@ -1121,6 +1215,7 @@ function editUserRow(id) {
     return j.ok;
   });
   bindUserRoleAndWh();
+  bindShowPassword("mdShowUsPw", ["mdUsPass"]);
 }
 async function delUserRow(id) {
   const u = S.users.find(x => x.id === id); if (!u) return;
@@ -1128,7 +1223,7 @@ async function delUserRow(id) {
   const j = await call("delUser", { id }); toast(j.message, j.ok);
   if (j.ok) await loadUsers();
 }
-$("btnUserExp").addEventListener("click", () => exportXls("المستخدمون", ["المعرف", "اسم المستخدم", "الاسم الكامل", "البريد", "الصلاحية", "المستودعات", "الحالة"], S.users.map(u => [u.id, u.username, u.fullName, u.email, u.role, u.role === "مدير" ? "الكل" : u.warehouses.join("، "), u.online ? "متصل حالياً" : "غير متصل"])));
+$("btnUserExp").addEventListener("click", () => exportXls("المستخدمون", ["المعرف", "اسم المستخدم", "الاسم الكامل", "الصلاحية", "المستودعات", "الحالة"], S.users.map(u => [u.id, u.username, u.fullName, u.role, u.role === "مدير" ? "الكل" : u.warehouses.join("، "), u.online ? "متصل حالياً" : "غير متصل"])));
 $("btnUserPrint").addEventListener("click", () => window.print());
 
 /* ========== سجل العمليات ========== */
@@ -1150,31 +1245,24 @@ async function loadLog() {
 $("btnLogExp").addEventListener("click", () => exportXls("سجل_العمليات", ["الوقت", "المستخدم", "المستودع", "الجدول", "العملية", "رقم السجل", "التفاصيل"], filteredLogRows()));
 $("btnLogPrint").addEventListener("click", () => window.print());
 
-/* ========== التدوير مع حقل السنوات ========== */
+/* ========== التدوير (سنة مفتوحة) ========== */
 function paintRoll() {
   $("rollWhName").textContent = S.currentWh === "ALL" ? "— (اختر مستودعاً محدداً)" : ($("whSel").selectedOptions[0] || {}).text || "";
-  const sel = $("rollYear");
-  if (sel && !sel.options.length) {
-    const curY = new Date().getFullYear();
-    let html = "";
-    for (let y = curY - 3; y <= curY + 2; y++) {
-      html += `<option value="${y}" ${y === curY ? "selected" : ""}>${y}</option>`;
-    }
-    sel.innerHTML = html;
-  }
+  const inp = $("rollYear");
+  if (inp && !inp.value) inp.value = String(new Date().getFullYear());
 }
 $("btnRoll").addEventListener("click", async () => {
   if (S.currentWh === "ALL") return toast("اختر مستودعاً محدداً للتدوير.", false);
   const whName = ($("whSel").selectedOptions[0] || {}).text || "";
-  const year = $("rollYear").value;
-  if (!/^\d{4}$/.test(year)) return toast("اختر سنة التدوير.", false);
+  const year = String($("rollYear").value || "").trim();
+  if (!/^\d{4}$/.test(year)) return toast("أدخل سنة تدوير صحيحة من 4 أرقام (مثلاً 2026).", false);
   if (!(await confirm_("سيتم ترحيل رصيد المستودع «" + whName + "» لسنة " + year + " ووسم الحركات الفعالة بـ «مُدوّر " + year + "». متابعة؟", "تأكيد التدوير"))) return;
   const j = await call("rollover", { whId: S.currentWh, year });
   toast(j.message, j.ok);
   if (j.ok) await loadSnapshot();
 });
 
-/* ========== النسخ الاحتياطي (للمدير فقط) ========== */
+/* ========== النسخ الاحتياطي (Drive + ZIP للشيتات محلياً) ========== */
 function paintBackups() {
   $("backupHead").innerHTML = "<th>الرقم</th><th>التاريخ والوقت</th><th>المنفذ</th><th>عدد الملفات</th><th>اسم المجلد</th><th>النوع</th><th>الرابط</th>";
   paint("backup", S.backups, r => `<tr><td class="num">${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td class="num">${esc(r[3])}</td><td>${esc(r[4])}</td><td><span class="tag">${esc(r[6] || "يدوي")}</span></td><td>${r[5] ? `<a href="${esc(r[5])}" target="_blank" rel="noopener">فتح في Drive</a>` : "-"}</td></tr>`, 7);
@@ -1200,16 +1288,19 @@ $("btnBackupDrive").addEventListener("click", async () => {
   toast(j.message, j.ok);
   if (j.ok) await loadBackups();
 });
-$("btnBackupJson").addEventListener("click", async () => {
-  const j = await call("exportBackupJson", {});
+$("btnBackupZip").addEventListener("click", async () => {
+  const j = await call("exportBackupZip", {});
   if (!j.ok) return toast(j.message, false);
-  const blob = new Blob([JSON.stringify(j.data, null, 2)], { type: "application/json;charset=utf-8" });
+  const bin = atob(j.zipBase64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const blob = new Blob([bytes], { type: "application/zip" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = j.filename || ("WMS_Backup_" + new Date().toISOString().slice(0, 10) + ".json");
+  a.download = j.filename || ("WMS_Sheets_Backup_" + new Date().toISOString().slice(0, 10) + ".zip");
   a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  toast("تم تنزيل النسخة الاحتياطية الكاملة بنجاح.", true);
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  toast(`تم تنزيل ملف النسخة الاحتياطية (${j.count} ملفات) بصيغة ZIP بنجاح.`, true);
 });
 $("btnBackupAuto").addEventListener("click", async () => {
   const nextState = !S.autoBackup;
@@ -1220,21 +1311,110 @@ $("btnBackupAuto").addEventListener("click", async () => {
   if (j.ok) { S.autoBackup = !!j.autoBackup; paintBackups(); }
 });
 
-/* ========== تصدير Excel ========== */
+/* ========== تصدير Excel حقيقي بصيغة .xlsx (OOXML بدون أي رسالة تحذير) ========== */
+const CRC_TBL = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TBL[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function buildZipBlob(entries) {
+  const enc = new TextEncoder();
+  const locals = [], centrals = [];
+  let offset = 0;
+  for (const e of entries) {
+    const nameBytes = enc.encode(e.name);
+    const data = typeof e.data === "string" ? enc.encode(e.data) : e.data;
+    const crc = crc32(data);
+    const lh = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(lh.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, data.length, true);
+    lv.setUint32(22, data.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lh.set(nameBytes, 30);
+    locals.push(lh, data);
+
+    const ch = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(ch.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, data.length, true);
+    cv.setUint32(24, data.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint32(42, offset, true);
+    ch.set(nameBytes, 46);
+    centrals.push(ch);
+
+    offset += lh.length + data.length;
+  }
+  const centralSize = centrals.reduce((s, b) => s + b.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+  return new Blob([...locals, ...centrals, eocd], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+function xmlEsc(s) {
+  return String(s == null ? "" : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[c]));
+}
+function colLetter(idx) {
+  let s = "", n = idx + 1;
+  while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
+  return s;
+}
 function exportXls(name, head, rows) {
-  const cell = v => {
-    let s = String(v == null ? "" : v);
-    if (/^[=+\-@]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s;
-    const isNum = /^-?\d+(\.\d+)?$/.test(s);
-    return '<Cell><Data ss:Type="' + (isNum ? "Number" : "String") + '">' + esc(s) + '</Data></Cell>';
+  const makeRow = (arr, rNum, isHead) => {
+    const cells = arr.map((v, cIdx) => {
+      const ref = colLetter(cIdx) + rNum;
+      let s = String(v == null ? "" : v);
+      if (!isHead && /^[=+\-@]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s;
+      const isNum = !isHead && /^-?\d+(\.\d+)?$/.test(s);
+      if (isNum) return `<c r="${ref}" s="1"><v>${s}</v></c>`;
+      return `<c r="${ref}" s="${isHead ? 2 : 1}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(s)}</t></is></c>`;
+    }).join("");
+    return `<row r="${rNum}">${cells}</row>`;
   };
-  const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<?mso-application progid="Excel.Sheet"?>\n<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">\n<Styles><Style ss:ID="h"><Font ss:Bold="1"/><Interior ss:Color="#D9EEF9" ss:Pattern="Solid"/></Style></Styles>\n<Worksheet ss:Name="تقرير"><Table>\n<Row>' + head.map(h => '<Cell ss:StyleID="h"><Data ss:Type="String">' + esc(h) + '</Data></Cell>').join('') + '</Row>\n' + rows.map(r => '<Row>' + r.map(cell).join('') + '</Row>').join('\n') + '\n</Table></Worksheet></Workbook>';
-  const blob = new Blob(["\ufeff" + xml], { type: "application/vnd.ms-excel;charset=utf-8" });
+  const sheetRows = [makeRow(head, 1, true), ...rows.map((r, i) => makeRow(r, i + 2, false))].join("");
+  const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews><sheetData>${sheetRows}</sheetData></worksheet>`;
+  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FF0369A1"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9EEF9"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFCBD5E1"/></left><right style="thin"><color rgb="FFCBD5E1"/></right><top style="thin"><color rgb="FFCBD5E1"/></top><bottom style="thin"><color rgb="FFCBD5E1"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/></cellXfs></styleSheet>`;
+  const wbXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="تقرير" sheetId="1" r:id="rId1"/></sheets></workbook>`;
+  const wbRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+  const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+  const ctXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
+
+  const blob = buildZipBlob([
+    { name: "[Content_Types].xml", data: ctXml },
+    { name: "_rels/.rels", data: rootRels },
+    { name: "xl/workbook.xml", data: wbXml },
+    { name: "xl/_rels/workbook.xml.rels", data: wbRels },
+    { name: "xl/styles.xml", data: stylesXml },
+    { name: "xl/worksheets/sheet1.xml", data: sheetXml }
+  ]);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = name + "_" + new Date().toISOString().slice(0, 10) + ".xls";
+  a.download = name + "_" + new Date().toISOString().slice(0, 10) + ".xlsx";
   a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
 }
 
 /* ========== Enter: نقل للحقل التالي ========== */
