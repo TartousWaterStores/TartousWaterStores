@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>نظام إدارة المستودعات - شركة مياه طرطوس</title>
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#0284c7">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<style>
+:root{
+  --pri:#0284c7;--pri-d:#0369a1;--pri-l:#e0f2fe;--pri-m:#bae6fd;
+  --bg:#f0f7fb;--card:#fff;--border:#dbeafe;--txt:#0f172a;--mut:#64748b;
+  --ok:#059669;--danger:#dc2626;--warn:#d97706;--r:10px;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;padding-bottom:48px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--txt);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
+button{cursor:pointer;font:inherit;font-size:13px;padding:8px 15px;border:1px solid var(--pri);background:var(--pri);color:#fff;border-radius:8px;transition:.15s ease;font-weight:500}
+button:hover:not(:disabled){background:var(--pri-d);border-color:var(--pri-d)}
+button:focus-visible{outline:2px solid var(--pri-d);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.btn-sm{padding:4px 10px;font-size:12px}
+button.sub{background:#fff;color:var(--pri);border-color:var(--border)}
+button.sub:hover:not(:disabled){background:var(--pri-l);border-color:#7dd3fc}
+button.btn-clear{color:var(--mut);border-color:#cbd5e1}
+button.btn-clear:hover:not(:disabled){background:#fef2f2;color:var(--danger);border-color:#fecaca}
+button.danger{background:var(--danger);border-color:var(--danger)}
+button.danger:hover:not(:disabled){background:#b91c1c;border-color:#b91c1c}
+.btn-icon{width:32px;height:32px;padding:0;border-radius:7px;font-size:14px;background:#fff;color:var(--pri);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center}
+.btn-icon:hover:not(:disabled){background:var(--pri-l);border-color:#7dd3fc}
+.btn-icon.danger{background:#fff;color:var(--danger)}
+.btn-icon.danger:hover:not(:disabled){background:#fef2f2;border-color:#fecaca}
+input,select,textarea{font:inherit;font-size:13.5px;padding:8px 11px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;min-width:0;color:var(--txt);transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px rgba(2,132,199,.16)}
+.warn{color:var(--warn);font-weight:600}
+.num{font-variant-numeric:tabular-nums}
+
+/* Login */
+#loginView{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:linear-gradient(135deg,#0c4a6e,#0284c7 55%,#38bdf8)}
+.login-card{background:#fff;border-radius:20px;padding:38px 30px 30px;width:100%;max-width:400px;box-shadow:0 24px 60px rgba(0,0,0,.28);text-align:center}
+.login-card img{width:64px;height:64px;border-radius:16px}
+.login-card h1{font-size:19px;margin:14px 0 4px;color:var(--pri-d);font-weight:700}
+.login-card h2{font-size:14px;margin:0 0 4px;color:var(--mut);font-weight:500}
+.login-card .sub-t{font-size:13px;color:var(--mut);margin:0 0 22px}
+.login-card input{width:100%;padding:12px 14px;margin-bottom:12px;font-size:14px}
+.login-card .chk-row{display:flex;align-items:center;justify-content:flex-start;gap:10px;margin:6px 0 12px;padding:4px 0;color:#475569;font-size:13px;cursor:pointer;user-select:none}
+.login-card .chk-row input[type="checkbox"]{width:18px;height:18px;margin:0;cursor:pointer;accent-color:var(--pri)}
+.pw-extra{max-height:0;overflow:hidden;transition:max-height .35s ease}
+.pw-extra.show{max-height:200px}
+.pw-extra input{margin-bottom:12px}
+.login-card button[type="submit"]{width:100%;padding:13px;font-size:15px;margin-top:8px;font-weight:600}
+.err{color:var(--danger);min-height:20px;margin-top:12px;font-size:13px;line-height:1.5}
+
+/* Topbar */
+.topbar{background:linear-gradient(135deg,#0369a1,#0ea5e9);color:#fff;padding:10px 20px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 2px 10px rgba(0,0,0,.08);position:sticky;top:0;z-index:40;flex-wrap:wrap;gap:10px}
+.topbar .brand{display:flex;flex-direction:column;gap:1px}
+.topbar .brand-title{font-weight:700;font-size:15px}
+.topbar .brand-sub{font-size:12px;opacity:.88}
+.topbar .user-area{display:flex;gap:10px;align-items:center;font-size:13px;flex-wrap:wrap}
+.topbar .user-area .uname{font-weight:600}
+.topbar .user-area .urole{opacity:.92;font-size:12px;background:rgba(255,255,255,.18);padding:2px 10px;border-radius:99px}
+.topbar .user-area button{background:rgba(255,255,255,.16);border-color:transparent;color:#fff;padding:6px 14px}
+.topbar .user-area button:hover{background:rgba(255,255,255,.28)}
+
+/* Nav */
+.topnav{background:#fff;border-bottom:1px solid var(--border);display:flex;align-items:stretch;padding:0 16px;gap:4px;overflow:visible;position:sticky;top:56px;z-index:50;box-shadow:0 1px 4px rgba(15,23,42,.04)}
+.nav-group{position:relative;flex-shrink:0}
+.nav-btn{background:transparent;border:0;color:var(--mut);padding:13px 16px;font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;white-space:nowrap;border-bottom:3px solid transparent;border-radius:8px 8px 0 0;transition:background .15s,color .15s}
+.nav-group:hover>.nav-btn,.nav-btn:hover{color:var(--pri-d);background:var(--pri-l);border-color:transparent}
+.nav-group.active>.nav-btn,.nav-btn.open{color:var(--pri-d);border-bottom-color:var(--pri);background:var(--pri-l)}
+.nav-btn .arrow{font-size:10px;transition:transform .2s;display:inline-block}
+.nav-group:hover>.nav-btn .arrow,.nav-btn.open .arrow{transform:rotate(180deg)}
+.nav-submenu{position:absolute;top:100%;right:0;background:#fff;box-shadow:0 12px 32px rgba(15,23,42,.16);border-radius:0 0 12px 12px;padding:6px;min-width:210px;z-index:95;display:none;border:1px solid var(--border);border-top:2px solid var(--pri)}
+.nav-group:hover>.nav-submenu,.nav-submenu.open{display:block;animation:fadeIn .14s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+.nav-submenu button{display:block;width:100%;padding:10px 14px;border:0;background:transparent;text-align:right;border-radius:8px;cursor:pointer;color:var(--txt);font-size:13.5px;font-weight:500}
+.nav-submenu button:hover{background:var(--pri-l);color:var(--pri-d)}
+.nav-submenu button.active{background:var(--pri-m);color:var(--pri-d);font-weight:600}
+
+/* Main */
+main{max-width:1400px;margin:0 auto;padding:18px 16px}
+.page-title{font-size:18px;color:var(--pri-d);margin:0 0 14px;font-weight:700;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+.wh-picker{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut);background:#fff;padding:6px 12px;border-radius:10px;border:1px solid var(--border);box-shadow:0 1px 2px rgba(15,23,42,.03)}
+.wh-picker select{padding:6px 10px;min-width:190px;border-color:#e2e8f0}
+.card{background:var(--card);border-radius:14px;box-shadow:0 1px 4px rgba(15,23,42,.05);border:1px solid var(--border);padding:16px;margin-bottom:14px}
+.card h3{margin:0 0 12px;font-size:15px;color:var(--pri-d)}
+.form-row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding:14px;background:#f8fafc;border-radius:10px;margin-bottom:10px;border:1px solid var(--border)}
+.form-row .f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut);font-weight:500}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:10px 0}
+.form-grid label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--mut);font-weight:500}
+.form-grid label input,.form-grid label select{font-size:13.5px;padding:9px 11px}
+.pending-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fef3c7;border:1px solid #fde68a;color:#92400e;padding:10px 14px;border-radius:10px;margin-bottom:12px;font-size:13px;font-weight:500}
+
+/* Custom Multi-Select Dropdown */
+.ms-wrap{position:relative;width:100%}
+.ms-btn{width:100%;text-align:right;background:#fff;color:var(--txt);border:1px solid #cbd5e1;border-radius:8px;padding:9px 32px 9px 11px;font-size:13.5px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
+.ms-btn:hover{background:#fff;border-color:var(--pri)}
+.ms-btn::after{content:"▾";position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--mut);font-size:12px}
+.ms-menu{display:none;position:absolute;top:100%;right:0;left:0;margin-top:4px;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 28px rgba(15,23,42,.14);max-height:190px;overflow-y:auto;z-index:120;padding:4px}
+.ms-wrap.open .ms-menu{display:block}
+.ms-item{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;padding:8px 10px;border-radius:7px;cursor:pointer;font-size:13.5px!important;color:var(--txt)!important;font-weight:400!important}
+.ms-item:hover{background:var(--pri-l)}
+.ms-item input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--pri);flex-shrink:0}
+
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;padding:10px;background:#f8fafc;border-radius:10px;border:1px solid var(--border)}
+.toolbar input[type=search],.toolbar select,.toolbar input[type=date]{flex:1;min-width:130px;max-width:190px}
+.tbl-wrap{overflow-x:auto;margin-top:8px;border-radius:10px;border:1px solid var(--border);-webkit-overflow-scrolling:touch}
+table{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+th,td{padding:10px 12px;text-align:right;border-bottom:1px solid var(--border);white-space:nowrap}
+th{background:#f1f5f9;color:var(--pri-d);font-weight:600;font-size:12.5px;user-select:none}
+th[data-sort]{cursor:pointer}
+th[data-sort]:hover{background:#e2e8f0}
+tbody tr:nth-child(even){background:#fafbfc}
+tbody tr:hover{background:#f0f9ff}
+td.empty{text-align:center;color:var(--mut);padding:32px}
+td.actions{width:1%;white-space:nowrap;text-align:left;padding:6px 10px}
+td.actions .btn-icon{margin:0 2px}
+.tag{padding:2px 10px;border-radius:99px;font-size:12px;background:#e2e8f0;font-weight:500}
+.tag.in{background:#dcfce7;color:#166534}
+.tag.out{background:#fee2e2;color:#991b1b}
+.pager{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;color:var(--mut);font-size:12.5px;flex-wrap:wrap}
+.sum{background:#e0f2fe;border:1px solid #bae6fd;border-radius:10px;padding:10px 14px;margin:10px 0;font-size:13.5px;color:var(--pri-d)}
+.hint{font-size:12.5px;color:var(--mut);margin-top:6px}
+
+/* Modals */
+.overlay{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:100;animation:fadeIn .15s}
+.overlay.confirm-overlay{z-index:160;background:rgba(15,23,42,.62)}
+.modal{background:#fff;border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.3);max-width:580px;width:100%;max-height:90vh;display:flex;flex-direction:column;overflow:visible}
+.modal.confirm{max-width:400px}
+.modal-head{padding:15px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.modal-head h3{margin:0;font-size:16px;color:var(--pri-d)}
+.btn-close{background:transparent;border:0;color:var(--mut);font-size:22px;padding:0;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:8px;cursor:pointer}
+.btn-close:hover{background:#f1f5f9;color:var(--txt)}
+.modal-body{padding:16px 20px;overflow-y:auto;flex:1}
+.modal-body p{margin:0;color:var(--txt);line-height:1.6}
+.modal-foot{padding:14px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:10px}
+
+/* Toast */
+#toast{position:fixed;bottom:52px;left:50%;transform:translateX(-50%);padding:11px 22px;border-radius:10px;color:#fff;opacity:0;pointer-events:none;transition:.25s;z-index:220;max-width:92vw;font-size:13.5px;font-weight:500;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(-4px)}
+#toast.ok{background:var(--ok)}
+#toast.err{background:var(--danger)}
+
+/* Progress */
+#bar{position:fixed;top:0;left:0;right:0;height:3px;z-index:300;background:repeating-linear-gradient(90deg,#0284c7 0,#38bdf8 100px,#0284c7 200px);background-size:200px 3px;animation:mv .8s linear infinite}
+@keyframes mv{to{background-position:200px 0}}
+
+/* Fixed Persistent Footer */
+.page-footer{
+  position:fixed;bottom:0;left:0;right:0;
+  background:rgba(255,255,255,.95);backdrop-filter:blur(6px);
+  border-top:1px solid var(--border);
+  text-align:center;padding:9px 12px;padding-bottom:calc(9px + env(safe-area-inset-bottom));
+  color:var(--mut);font-size:12px;line-height:1.4;z-index:35;
+}
+
+/* Dropdown */
+.dd{position:absolute;top:100%;right:0;left:0;background:#fff;border:1px solid var(--border);border-radius:10px;max-height:240px;overflow:auto;z-index:40;box-shadow:0 8px 20px rgba(0,0,0,.14);margin-top:2px}
+.dd div{padding:10px 12px;cursor:pointer;font-size:13.5px}
+.dd div:hover{background:var(--pri-l)}
+
+/* Mobile Enhanced */
+@media(max-width:768px){
+  body{padding-bottom:58px}
+  .topbar{padding:10px 12px;gap:6px}
+  .topbar .brand-title{font-size:14px}
+  .topbar .brand-sub{font-size:11px}
+  .topbar .user-area{gap:6px;font-size:12px}
+  .topbar .user-area button{padding:5px 11px;min-height:34px;font-size:12px}
+  .topnav{padding:4px 8px;display:grid;grid-template-columns:repeat(2,1fr);gap:4px;top:0;position:relative}
+  .nav-group{position:relative}
+  .nav-btn{width:100%;justify-content:space-between;padding:10px 12px;font-size:13px;border-radius:8px;border-bottom:0;background:#f8fafc}
+  .nav-group.active>.nav-btn,.nav-btn.open{background:var(--pri-l);color:var(--pri-d)}
+  .nav-group:hover>.nav-submenu{display:none}
+  .nav-submenu{min-width:100%;border-radius:10px;margin-top:2px}
+  .nav-submenu.open{display:block!important}
+  main{padding:10px}
+  .page-title{font-size:16px;margin-bottom:10px}
+  .wh-picker{width:100%;justify-content:space-between;padding:8px 10px}
+  .wh-picker select{flex:1;min-width:0}
+  .card{padding:12px;border-radius:12px}
+  .form-row{padding:10px;gap:8px}
+  .form-row .f,.form-row button{flex:1 1 100%}
+  input,select,button{min-height:42px}
+  .btn-sm{min-height:34px}
+  .btn-icon{min-height:34px;width:34px;height:34px}
+  .modal{max-width:100%;max-height:90vh;border-radius:14px}
+  .form-grid{grid-template-columns:1fr}
+  .toolbar{padding:8px;gap:6px}
+  .toolbar input[type=search],.toolbar select,.toolbar input[type=date]{max-width:100%;flex:1 1 100%}
+  th,td{padding:8px 10px;font-size:12.5px}
+  .page-footer{font-size:11px;padding:8px 10px;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+}
+
+/* Print */
+@media print{
+  .topbar,.topnav,.toolbar,.wh-picker,.pager,.page-footer,.btn-icon,td.actions,.overlay,#toast,#bar,.noprint,.pending-bar{display:none!important}
+  body{background:#fff;padding-bottom:0}
+  .card{box-shadow:none;border:0;padding:0;margin:0;border-radius:0}
+  main{padding:0;max-width:none}
+  .page-title{margin-bottom:8px;font-size:16px}
+  th{background:#f1f5f9!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  td,th{padding:6px 8px;font-size:11px}
+  thead{display:table-header-group}
+  tr{page-break-inside:avoid}
+  @page{margin:12mm;size:auto}
+}
+</style>
+</head>
+<body>
+
+<section id="loginView" hidden>
+  <form class="login-card" id="loginForm" autocomplete="on">
+    <img src="./icon-192.png" alt="">
+    <h1>نظام إدارة المستودعات</h1>
+    <h2>شركة مياه طرطوس</h2>
+    <p class="sub-t">تسجيل الدخول</p>
+    <input id="lgUser" name="username" placeholder="اسم المستخدم" autocomplete="username" maxlength="60" required>
+    <input id="lgPass" name="password" type="password" placeholder="كلمة المرور الحالية" autocomplete="current-password" maxlength="100" required>
+    <label class="chk-row"><input type="checkbox" id="lgChangePw"> تغيير كلمة المرور</label>
+    <div class="pw-extra" id="pwExtraBox">
+      <input id="lgNewPass" type="password" placeholder="كلمة المرور الجديدة (8+ أحرف)" maxlength="100" autocomplete="new-password">
+      <input id="lgNewPass2" type="password" placeholder="تأكيد كلمة المرور الجديدة" maxlength="100" autocomplete="new-password">
+    </div>
+    <button type="submit" id="lgBtn">دخول</button>
+    <div class="err" id="loginErr"></div>
+  </form>
+</section>
+
+<div id="appView" hidden>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-title">نظام إدارة المستودعات</span>
+      <span class="brand-sub">شركة مياه طرطوس</span>
+    </div>
+    <div class="user-area">
+      <span class="uname" id="uName"></span>
+      <span class="urole" id="uRole"></span>
+      <button id="btnChangePw" title="تغيير كلمة المرور">كلمة المرور</button>
+      <button id="btnLogout">خروج</button>
+    </div>
+  </header>
+
+  <nav class="topnav">
+    <div class="nav-group" data-main="master">
+      <button class="nav-btn" data-navsub="master">الجداول الأساسية <span class="arrow">▾</span></button>
+      <div class="nav-submenu">
+        <button data-nav="cats">التصنيفات</button>
+        <button data-nav="items">المواد</button>
+        <button data-nav="docs">المستندات</button>
+        <button data-nav="ents">الجهات</button>
+        <button data-nav="whs" data-admin>المستودعات</button>
+      </div>
+    </div>
+    <div class="nav-group" data-main="ops">
+      <button class="nav-btn" data-navsub="ops">العمليات <span class="arrow">▾</span></button>
+      <div class="nav-submenu">
+        <button data-nav="movs">جدول الحركات</button>
+        <button data-nav="roll" data-admin>تدوير الرصيد</button>
+      </div>
+    </div>
+    <div class="nav-group" data-main="reports">
+      <button class="nav-btn" data-navsub="reports">التقارير <span class="arrow">▾</span></button>
+      <div class="nav-submenu">
+        <button data-nav="reports">تقرير الحركات</button>
+        <button data-nav="log" data-admin>سجل العمليات</button>
+      </div>
+    </div>
+    <div class="nav-group" data-main="settings" data-admin>
+      <button class="nav-btn" data-navsub="settings" data-admin>الإعدادات <span class="arrow">▾</span></button>
+      <div class="nav-submenu">
+        <button data-nav="users" data-admin>المستخدمون</button>
+        <button data-nav="backup" data-admin>النسخ الاحتياطي</button>
+      </div>
+    </div>
+  </nav>
+
+  <main>
+    <div class="page-title">
+      <span id="secTitle">جدول الحركات</span>
+      <div class="wh-picker" id="whPickerBox">
+        <label for="whSel">المستودع النشط:</label>
+        <select id="whSel"></select>
+      </div>
+    </div>
+
+    <div class="pending-bar noprint" id="pendingBanner" hidden>
+      <span>⏳ توجد <b id="pendingCount">0</b> حركات محفوظة محلياً بانتظار المزامنة عند توفر الإنترنت.</span>
+      <button class="btn-sm" id="btnSyncPending">مزامنة الآن</button>
+    </div>
+
+    <!-- الحركات -->
+    <section class="card sec" id="sec-movs">
+      <div class="toolbar noprint">
+        <button data-write id="btnMovNew">＋ إضافة</button>
+        <input type="search" id="mfQ" placeholder="بحث عام…">
+        <select id="mfType"><option value="">كل الأنواع</option><option>إدخال</option><option>إخراج</option></select>
+        <select id="mfStatus"><option value="">كل الحالات</option><option>فعال</option><option>مُدوّر</option></select>
+        <select id="mfItem"><option value="">كل المواد</option></select>
+        <select id="mfDoc"><option value="">كل المستندات</option></select>
+        <select id="mfEntity"><option value="">كل الجهات</option></select>
+        <select id="mfUser"><option value="">كل المستخدمين</option></select>
+        <input type="date" id="mfDateFrom" title="من تاريخ">
+        <input type="date" id="mfDateTo" title="إلى تاريخ">
+        <button class="sub btn-clear" id="btnMovClear">✕ إلغاء التصفيات</button>
+      </div>
+      <div class="tbl-wrap"><table><thead><tr id="movsHead"></tr></thead><tbody id="movsBody"></tbody></table></div>
+      <div class="hint" id="movsNote"></div>
+      <div class="pager" id="movsPager"></div>
+    </section>
+
+    <!-- التدوير -->
+    <section class="card sec" id="sec-roll" hidden>
+      <h3>تدوير الرصيد</h3>
+      <p>يرحّل الرصيد الحالي ليصبح «رصيد أول المدة»، ويوسم الحركات الفعالة بـ «مُدوّر + سنة التدوير» دون حذف أي سجل.</p>
+      <p>المستودع المحدد: <b id="rollWhName"></b></p>
+      <div class="form-row" style="max-width:440px">
+        <div class="f" style="flex:1">سنة التدوير<select id="rollYear"></select></div>
+        <button class="danger" id="btnRoll">تنفيذ التدوير</button>
+      </div>
+    </section>
+
+    <!-- التصنيفات -->
+    <section class="card sec" id="sec-cats" hidden>
+      <div class="toolbar noprint">
+        <input type="search" id="catSearch" placeholder="بحث…">
+        <button class="sub btn-clear" id="btnCatClear">✕ إلغاء التصفيات</button>
+        <button class="sub" data-admin id="btnCatNew">＋ إضافة تصنيف</button>
+        <button class="sub" id="btnCatPrint">🖨 طباعة</button>
+        <button class="sub" id="btnCatExp">📊 تصدير Excel</button>
+      </div>
+      <div class="tbl-wrap"><table><thead><tr id="catsHead"></tr></thead><tbody id="catsBody"></tbody></table></div>
+      <div class="pager" id="catsPager"></div>
+    </section>
+
+    <!-- المواد -->
+    <section class="card sec" id="sec-items" hidden>
+      <div class="toolbar noprint">
+        <input type="search" id="itemSearch" placeholder="بحث…">
+        <select id="itemFilterCat"><option value="">كل التصنيفات</option></select>
+        <button class="sub btn-clear" id="btnItemClear">✕ إلغاء التصفيات</button>
+        <button class="sub" data-admin id="btnItemNew">＋ إضافة مادة</button>
+        <button class="sub" id="btnItemPrint">🖨 طباعة</button>
+        <button class="sub" id="btnItemExp">📊 تصدير Excel</button>
+      </div>
+      <div class="hint">المواد تُضاف من قِبل المدير. رصيد أول المدة يُحدَّد لمرة واحدة لكل مستودع (زر ⚖)، وبعدها يكون ثابتاً لا يعدَّل إلا من قِبل مدير النظام أو عبر التدوير.</div>
+      <div class="tbl-wrap"><table><thead><tr id="itemsHead"></tr></thead><tbody id="itemsBody"></tbody></table></div>
+      <div class="pager" id="itemsPager"></div>
+    </section>
+
+    <!-- المستندات -->
+    <section class="card sec" id="sec-docs" hidden>
+      <div class="toolbar noprint">
+        <input type="search" id="docSearch" placeholder="بحث…">
+        <button class="sub btn-clear" id="btnDocClear">✕ إلغاء التصفيات</button>
+        <button class="sub" data-admin id="btnDocNew">＋ إضافة مستند</button>
+        <button class="sub" id="btnDocPrint">🖨 طباعة</button>
+        <button class="sub" id="btnDocExp">📊 تصدير Excel</button>
+      </div>
+      <div class="tbl-wrap"><table><thead><tr id="docsHead"></tr></thead><tbody id="docsBody"></tbody></table></div>
+      <div class="pager" id="docsPager"></div>
+    </section>
+
+    <!-- الجهات -->
+    <section class="card sec" id="sec-ents" hidden>
+      <div class="toolbar noprint">
+        <input type="search" id="entSearch" placeholder="بحث…">
+        <button class="sub btn-clear" id="btnEntClear">✕ إلغاء التصفيات</button>
+        <button class="sub" data-admin id="btnEntNew">＋ إضافة جهة</button>
+        <button class="sub" id="btnEntPrint">🖨 طباعة</button>
+        <button class="sub" id="btnEntExp">📊 تصدير Excel</button>
+      </div>
+      <div class="tbl-wrap"><table><thead><tr id="entsHead"></tr></thead><tbody id="entsBody"></tbody></table></div>
+      <div class="pager" id="entsPager"></div>
+    </section>
+
+    <!-- المستودعات -->
+    <section class="card sec" id="sec-whs" hidden>
+      <div class="toolbar noprint">
+        <button class="sub" data-admin id="btnWhNew">＋ إنشاء مستودع</button>
+        <button class="sub" id="btnWhPrint">🖨 طباعة</button>
+        <button class="sub" id="btnWhExp">📊 تصدير Excel</button>
+      </div>
+      <div class="tbl-wrap"><table><thead><tr id="whsHead"></tr></thead><tbody id="whsBody"></tbody></table></div>
+      <div class="pager" id="whsPager"></div>
+    </section>
+
+    <!-- التقارير -->
+    <section class="card sec" id="sec-reports" hidden>
+      <h3>تقرير الحركات</h3>
+      <div class="toolbar noprint">
+        <input type="search" id="rfQ" placeholder="بحث عام…">
+        <select id="rfType"><option value="">كل الأنواع</option><option>إدخال</option><option>إخراج</option></select>
+        <select id="rfStatus"><option value="">كل الحالات</option><option>فعال</option><option>مُدوّر</option></select>
+        <select id="rfItem"><option value="">كل المواد</option></select>
+        <select id="rfDoc"><option value="">كل المستندات</option></select>
+        <select id="rfEntity"><option value="">كل الجهات</option></select>
+        <select id="rfUser"><option value="">كل المستخدمين</option></select>
+        <input type="date" id="rfDateFrom" title="من">
+        <input type="date" id="rfDateTo" title="إلى">
+        <button class="sub btn-clear" id="btnRepClear">✕ إلغاء التصفيات</button>
+        <button class="sub" id="btnRepPrint">🖨 طباعة</button>
+        <button class="sub" id="btnRepExp">📊 تصدير Excel</button>
+      </div>
+      <div class="sum" id="rpSum"></div>
+      <div class="tbl-wrap"><table><thead><tr id="reportsHead"></tr></thead><tbody id="reportsBody"></tbody></table></div>
+      <div class="pager" id="reportsPager"></div>
+    </section>
+
+    <!-- المستخدمون -->
+    <section class="card sec" id="sec-users" hidden>
+      <div class="toolbar noprint">
+        <button class="sub" id="btnUserNew">＋ إضافة مستخدم</button>
+        <button class="sub" id="btnUserRef">↻ تحديث حالة الاتصال</button>
+        <button class="sub" id="btnUserPrint">🖨 طباعة</button>
+        <button class="sub" id="btnUserExp">📊 تصدير Excel</button>
+      </div>
+      <div class="tbl-wrap"><table><thead><tr id="usersHead"></tr></thead><tbody id="usersBody"></tbody></table></div>
+      <div class="pager" id="usersPager"></div>
+    </section>
+
+    <!-- سجل العمليات -->
+    <section class="card sec" id="sec-log" hidden>
+      <h3>سجل العمليات (آخر 1000 عملية)</h3>
+      <div class="toolbar noprint">
+        <button class="sub" id="btnLogPrint">🖨 طباعة</button>
+        <button class="sub" id="btnLogExp">📊 تصدير Excel</button>
+      </div>
+      <div class="tbl-wrap"><table><thead><tr id="logHead"></tr></thead><tbody id="logBody"></tbody></table></div>
+      <div class="pager" id="logPager"></div>
+    </section>
+
+    <!-- النسخ الاحتياطي (للمدير فقط) -->
+    <section class="card sec" id="sec-backup" hidden>
+      <h3>النسخ الاحتياطي (للمدير فقط)</h3>
+      <div class="toolbar noprint">
+        <button id="btnBackupDrive">☁️ إنشاء نسخة احتياطية على Drive</button>
+        <button class="sub" id="btnBackupJson">💾 تنزيل نسخة كاملة (JSON)</button>
+        <button class="sub" id="btnBackupAuto">⏰ تفعيل النسخ الاحتياطي التلقائي اليومي</button>
+      </div>
+      <div class="hint" id="backupStatus"></div>
+      <div class="tbl-wrap"><table><thead><tr id="backupHead"></tr></thead><tbody id="backupBody"></tbody></table></div>
+      <div class="pager" id="backupPager"></div>
+    </section>
+  </main>
+
+  <footer class="page-footer">
+    تم التصميم والبرمجة من قبل مديرية المعلوماتية والتقانة — شركة مياه طرطوس
+  </footer>
+</div>
+
+<!-- Generic modal -->
+<div id="modalOverlay" class="overlay" hidden>
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="mdTitle"></h3>
+      <button id="mdClose" class="btn-close">×</button>
+    </div>
+    <div class="modal-body" id="mdBody"></div>
+    <div class="modal-foot">
+      <button id="mdCancel" class="sub">إلغاء</button>
+      <button id="mdSave">حفظ</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confirmation dialog -->
+<div id="confirmOverlay" class="overlay confirm-overlay" hidden>
+  <div class="modal confirm">
+    <div class="modal-head"><h3 id="cfTitle">تأكيد</h3></div>
+    <div class="modal-body"><p id="cfMsg"></p></div>
+    <div class="modal-foot">
+      <button id="cfCancel" class="sub">إلغاء</button>
+      <button id="cfOk">تأكيد</button>
+    </div>
+  </div>
+</div>
+
+<div id="bar" hidden></div>
+<div id="toast"></div>
+<script src="./app.js"></script>
+</body>
+</html>
