@@ -1,4 +1,4 @@
-var CACHE_NAME = "tartous-wms-v13";
+var CACHE_NAME = "tartous-wms-v14";
 var ASSETS_TO_CACHE = ["./", "./index.html", "./app.js", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 var NETWORK_FIRST = ["/", "/index.html", "/app.js", "/manifest.json"];
 
@@ -16,7 +16,6 @@ self.addEventListener("activate", function (e) {
 self.addEventListener("fetch", function (e) {
   var url = new URL(e.request.url);
 
-  /* استثناء روابط Google Apps Script تماماً من الكاش (Network Only) */
   if (url.hostname.indexOf("script.google.com") !== -1 || url.hostname.indexOf("script.googleusercontent.com") !== -1) {
     e.respondWith(fetch(e.request));
     return;
