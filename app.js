@@ -1,5 +1,5 @@
 "use strict";
-const API = "https://script.google.com/macros/s/AKfycbymq5uzaQNHylU56Ulh1Bx6kcH3Is6noQbsx1I38aMHdmEV3Z_dHr4JFFOxItUmDAKf8Q/exec";
+const API = "https://script.google.com/macros/s/AKfycbwNvvHsflobI5nvXUH-xjSOfGBxrSbkstb2soYWnb60zCjauW6-blWPgGYZqyiDaeurzw/exec";
 const PAGE = 50, IDLE_MS = 15 * 60 * 1000, PENDING_KEY = "wms_pending_ops";
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
