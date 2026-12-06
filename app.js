@@ -1,8 +1,12 @@
 "use strict";
-const API = "https://script.google.com/macros/s/AKfycbwC68jhUN3DAVe4VP7V-UwNmsePUu2nVGxU6Hqvj9qhkLqQyBlrBgDYIFhQUQRiZCEmwg/exec";
+/* حماية من التضمين داخل إطار (Clickjacking): CSP عبر meta لا يدعم frame-ancestors */
+if (window.top !== window.self) { document.documentElement.innerHTML = ""; throw new Error("framed"); }
+const API = "https://script.google.com/macros/s/AKfycbzbyYpBLZpbDEEVb53p0zt_Qf5U8JL73z0triOBIMPDg5KEyHq-lI6y2LZ9TnFqxp1i4A/exec";
 const PAGE = 50, IDLE_MS = 15 * 60 * 1000, PENDING_KEY = "wms_pending_ops";
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/* تاريخ محلي بصيغة yyyy-mm-dd (toISOString يعطي توقيت UTC ويُنتج تاريخ الأمس بين 00:00 و03:00 بتوقيت دمشق) */
+function localDate(d) { d = d || new Date(); const p = n => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); }
 const debounce = (fn, ms = 150) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
 function newUuid() {
@@ -22,12 +26,12 @@ function writePendingOps(list) {
   try { localStorage.setItem(PENDING_KEY, JSON.stringify(list)); } catch (e) {}
   renderPendingBanner();
 }
+/* الحركات المعلّقة تخص المستخدم الذي أنشأها فقط (منع إرسالها باسم مستخدم آخر على نفس المتصفح) */
+const isMine = x => !x.owner || (S.user && x.owner === S.user.username);
 function enqueuePendingOp(item) {
-  const list = readPendingOps();
-  if (!list.some(x => x.clientUuid === item.clientUuid)) {
-    list.push(item);
-    writePendingOps(list);
-  }
+  const list = readPendingOps().filter(x => x.clientUuid !== item.clientUuid);
+  list.push(item);
+  writePendingOps(list);
 }
 function removePendingOp(clientUuid) {
   const list = readPendingOps().filter(x => x.clientUuid !== clientUuid);
@@ -36,7 +40,7 @@ function removePendingOp(clientUuid) {
 function renderPendingBanner() {
   const box = $("pendingBanner");
   if (!box) return;
-  const list = readPendingOps();
+  const list = readPendingOps().filter(isMine);
   if (!list.length) { box.hidden = true; return; }
   box.hidden = false;
   $("pendingCount").textContent = list.length;
@@ -50,9 +54,9 @@ const S = {
   users: [], editLog: [], backups: [], autoBackup: false,
   pg: {},
   sort: {
-    movs: { col: 0, dir: -1 }, reports: { col: 0, dir: -1 }, deletedMovs: { col: 0, dir: -1 },
-    avail: { col: 0, dir: 1 }, unavail: { col: 0, dir: 1 },
-    items: { col: 0, dir: 1 }, cats: { col: 0, dir: 1 }, docs: { col: 0, dir: 1 }, ents: { col: 0, dir: 1 }
+    movs: { col: 1, dir: -1 }, reports: { col: 1, dir: -1 },
+    avail: { col: 1, dir: 1 }, unavail: { col: 1, dir: 1 }, stagnant: { col: 1, dir: 1 },
+    items: { col: 1, dir: 1 }, cats: { col: 1, dir: 1 }, docs: { col: 1, dir: 1 }, ents: { col: 1, dir: 1 }
   },
   filters: {
     movs: { type: [], status: [], item: [], doc: [], docNo: [], entity: [], user: [], dateFrom: "", dateTo: "", q: "" },
@@ -62,7 +66,8 @@ const S = {
     docs: { status: [], q: "" },
     ents: { status: [], q: "" },
     avail: { cat: [], q: "" },
-    unavail: { cat: [], q: "" }
+    unavail: { cat: [], q: "" },
+    stagnant: { cat: [], q: "" }
   },
   currentNav: "movs"
 };
@@ -70,16 +75,16 @@ const S = {
 const TITLES = {
   cats: "التصنيفات", items: "المواد", docs: "المستندات", ents: "الجهات", whs: "المستودعات",
   movs: "جدول الحركات", roll: "تدوير الرصيد",
-  reports: "تقرير الحركات", avail: "المواد المتوفرة", unavail: "المواد غير المتوفرة", log: "سجل العمليات",
-  users: "المستخدمون", deletedMovs: "الحركات المحذوفة", backup: "النسخ الاحتياطي"
+  reports: "تقرير الحركات", avail: "المواد المتوفرة", unavail: "المواد غير المتوفرة", stagnant: "تقرير المواد الراكدة", log: "سجل العمليات",
+  users: "المستخدمون", backup: "النسخ الاحتياطي"
 };
 const MAIN_GROUPS = {
   master: ["cats", "items", "docs", "ents", "whs"],
   ops: ["movs", "roll"],
-  reports: ["reports", "avail", "unavail", "log"],
-  settings: ["users", "deletedMovs", "backup"]
+  reports: ["reports", "avail", "unavail", "stagnant", "log"],
+  settings: ["users", "backup"]
 };
-const ADMIN_NAV = ["roll", "users", "log", "whs", "deletedMovs", "backup"];
+const ADMIN_NAV = ["roll", "users", "log", "whs", "backup"];
 const NO_WH_PICKER = ["cats", "docs", "ents", "whs", "users", "backup"];
 
 let idleT, toastT, pend = 0, syncing = false;
@@ -191,43 +196,44 @@ function applyLightMoveResult(action, j, whId) {
   const isAll = S.currentWh === "ALL";
   if (action === "addMove" && j.op) {
     const row = isAll ? [...j.op, (S.whs.find(w => String(w.id) === String(whId)) || {}).name || "", whId] : j.op;
-    const exists = S.data.ops.some(x => String(x[0]) === String(j.realSerial) && (!isAll || String(x[14]) === String(whId)));
+    const exists = S.data.ops.some(x => String(x[0]) === String(j.realSerial) && (!isAll || String(x[16]) === String(whId)));
     if (!exists) {
       S.data.ops.push(row);
       applyEntityDelta(j.op[11], j.op[2], Number(j.op[5]) || 0);
     }
   } else if (action === "editMove" && j.op) {
-    const idx = S.data.ops.findIndex(x => String(x[0]) === String(j.realSerial) && (!isAll || String(x[14]) === String(whId)));
+    const idx = S.data.ops.findIndex(x => String(x[0]) === String(j.realSerial) && (!isAll || String(x[16]) === String(whId)));
     if (idx >= 0) {
-      S.data.ops[idx] = isAll ? [...j.op, S.data.ops[idx][13] || "", whId] : j.op;
+      S.data.ops[idx] = isAll ? [...j.op, S.data.ops[idx][15] || "", whId] : j.op;
     }
     if (j.oldEntity) applyEntityDelta(j.oldEntity, j.oldType, -(Number(j.oldQty) || 0));
     applyEntityDelta(j.op[11], j.op[2], Number(j.op[5]) || 0);
   } else if (action === "delMove") {
-    const idx = S.data.ops.findIndex(x => String(x[0]) === String(j.realSerial) && (!isAll || String(x[14]) === String(whId)));
+    const idx = S.data.ops.findIndex(x => String(x[0]) === String(j.realSerial) && (!isAll || String(x[16]) === String(whId)));
     if (idx >= 0) S.data.ops[idx][10] = "محذوفة";
     if (j.delEntity) applyEntityDelta(j.delEntity, j.delType, -(Number(j.delQty) || 0));
   } else if (action === "restoreMove" && j.op) {
-    const idx = S.data.ops.findIndex(x => String(x[0]) === String(j.realSerial) && (!isAll || String(x[14]) === String(whId)));
+    const idx = S.data.ops.findIndex(x => String(x[0]) === String(j.realSerial) && (!isAll || String(x[16]) === String(whId)));
     if (idx >= 0) {
-      S.data.ops[idx] = isAll ? [...j.op, S.data.ops[idx][13] || "", whId] : j.op;
+      S.data.ops[idx] = isAll ? [...j.op, S.data.ops[idx][15] || "", whId] : j.op;
     }
     applyEntityDelta(j.op[11], j.op[2], Number(j.op[5]) || 0);
   }
   syncDropdownOptions();
   if (S.currentNav === "movs") paintMovs();
-  else if (S.currentNav === "deletedMovs") paintDeletedMovs();
   else if (S.currentNav === "items") paintItems();
   else if (S.currentNav === "ents") paintEnts();
   else if (S.currentNav === "reports") paintReports();
   else if (S.currentNav === "avail") paintAvail();
   else if (S.currentNav === "unavail") paintUnavail();
+  else if (S.currentNav === "stagnant") paintStagnant();
+  else if (S.currentNav === "log") paintLog();
 }
 
 /* ========== المزامنة التلقائية للحركات المعلّقة ========== */
 async function syncPendingOps(manual) {
   if (syncing || !S.token || !S.user || !navigator.onLine) return;
-  const list = readPendingOps();
+  const list = readPendingOps().filter(isMine);
   if (!list.length) return;
   syncing = true;
   let synced = 0;
@@ -246,7 +252,7 @@ async function syncPendingOps(manual) {
       }
     }
     if (synced > 0) toast(`تمت مزامنة ${synced} حركة محفوظة محلياً بنجاح.`, true);
-    else if (manual && readPendingOps().length) toast("لا يزال الاتصال متعذراً، ستتم المحاولة تلقائياً عند توفر الإنترنت.", false);
+    else if (manual && readPendingOps().filter(isMine).length) toast("لا يزال الاتصال متعذراً، ستتم المحاولة تلقائياً عند توفر الإنترنت.", false);
   } finally {
     syncing = false;
     renderPendingBanner();
@@ -265,15 +271,17 @@ function bindShowPassword(chkId, inputIds) {
   });
 }
 
-/* ========== modal (قفل زر الحفظ عند النقر في جميع النوافذ) ========== */
+/* ========== modal ========== */
 let modalCleanup = null;
 function openModal(title, bodyHtml, onSave, opts) {
   if (modalCleanup) modalCleanup();
   $("mdTitle").textContent = title;
   $("mdBody").innerHTML = bodyHtml;
+  $("modalBox").className = "modal" + (opts && opts.wide ? " wide" : "");
   $("mdSave").hidden = !!(opts && opts.hideSave);
   $("mdSave").disabled = !!(opts && opts.disableSave);
   $("mdSave").textContent = (opts && opts.saveText) || "حفظ";
+  $("mdCancel").textContent = (opts && opts.cancelText) || "إلغاء";
   $("modalOverlay").hidden = false;
   let saving = false;
   const close = () => { $("modalOverlay").hidden = true; cleanup(); };
@@ -363,7 +371,7 @@ function buildWhSelector() {
 }
 
 function clearSearchInputs() {
-  ["mfQ", "rfQ", "catSearch", "itemSearch", "docSearch", "entSearch", "whSearch", "availSearch", "unavailSearch", "userSearch", "logSearch", "delMovSearch"].forEach(id => {
+  ["mfQ", "rfQ", "catSearch", "itemSearch", "docSearch", "entSearch", "whSearch", "availSearch", "unavailSearch", "stagSearch", "userSearch", "logSearch"].forEach(id => {
     const el = $(id);
     if (el) el.value = "";
   });
@@ -421,7 +429,6 @@ function nav(id) {
   document.querySelectorAll(".tbl-wrap").forEach(w => { w.scrollLeft = 0; });
 
   if (id === "movs") paintMovs();
-  else if (id === "deletedMovs") paintDeletedMovs();
   else if (id === "cats") paintCats();
   else if (id === "items") paintItems();
   else if (id === "docs") paintDocs();
@@ -430,6 +437,7 @@ function nav(id) {
   else if (id === "reports") paintReports();
   else if (id === "avail") paintAvail();
   else if (id === "unavail") paintUnavail();
+  else if (id === "stagnant") paintStagnant();
   else if (id === "users") loadUsers();
   else if (id === "log") loadLog();
   else if (id === "roll") paintRoll();
@@ -478,10 +486,10 @@ document.addEventListener("click", e => {
     else if (s === "docs") paintDocs();
     else if (s === "ents") paintEnts();
     else if (s === "movs") paintMovs();
-    else if (s === "deletedMovs") paintDeletedMovs();
     else if (s === "reports") paintReports();
     else if (s === "avail") paintAvail();
     else if (s === "unavail") paintUnavail();
+    else if (s === "stagnant") paintStagnant();
     return;
   }
   const rowAct = e.target.closest("[data-rowact]");
@@ -517,7 +525,6 @@ function syncDropdownOptions() {
   const movStatusOpts = ["فعال", "مُدوّر", "محذوفة"];
   const basicStatusOpts = ["فعال", "محذوفة"];
 
-  /* فلاتر جدول الحركات */
   initMultiFilter("mfTypeWrap", "كل الأنواع", movTypeOpts, v => { S.filters.movs.type = v; if (S.pg.movs) S.pg.movs.page = 1; paintMovs(); });
   initMultiFilter("mfStatusWrap", "كل الحالات", movStatusOpts, v => { S.filters.movs.status = v; if (S.pg.movs) S.pg.movs.page = 1; paintMovs(); });
   initMultiFilter("mfItemWrap", "كل المواد", itemOpts, v => { S.filters.movs.item = v; if (S.pg.movs) S.pg.movs.page = 1; paintMovs(); });
@@ -526,7 +533,6 @@ function syncDropdownOptions() {
   initMultiFilter("mfEntityWrap", "كل الجهات", entOpts, v => { S.filters.movs.entity = v; if (S.pg.movs) S.pg.movs.page = 1; paintMovs(); });
   initMultiFilter("mfUserWrap", "كل المستخدمين", users, v => { S.filters.movs.user = v; if (S.pg.movs) S.pg.movs.page = 1; paintMovs(); });
 
-  /* فلاتر تقرير الحركات */
   initMultiFilter("rfTypeWrap", "كل الأنواع", movTypeOpts, v => { S.filters.reports.type = v; if (S.pg.reports) S.pg.reports.page = 1; paintReports(); });
   initMultiFilter("rfStatusWrap", "كل الحالات", ["فعال", "مُدوّر"], v => { S.filters.reports.status = v; if (S.pg.reports) S.pg.reports.page = 1; paintReports(); });
   initMultiFilter("rfItemWrap", "كل المواد", itemOpts, v => { S.filters.reports.item = v; if (S.pg.reports) S.pg.reports.page = 1; paintReports(); });
@@ -535,7 +541,6 @@ function syncDropdownOptions() {
   initMultiFilter("rfEntityWrap", "كل الجهات", entOpts, v => { S.filters.reports.entity = v; if (S.pg.reports) S.pg.reports.page = 1; paintReports(); });
   initMultiFilter("rfUserWrap", "كل المستخدمين", users, v => { S.filters.reports.user = v; if (S.pg.reports) S.pg.reports.page = 1; paintReports(); });
 
-  /* فلاتر الجداول الأساسية والتقارير */
   initMultiFilter("catStatusWrap", "كل الحالات", basicStatusOpts, v => { S.filters.cats.status = v; if (S.pg.cats) S.pg.cats.page = 1; paintCats(); });
   initMultiFilter("itemFilterCatWrap", "كل التصنيفات", catOpts, v => { S.filters.items.cat = v; if (S.pg.items) S.pg.items.page = 1; paintItems(); });
   initMultiFilter("itemStatusWrap", "كل الحالات", basicStatusOpts, v => { S.filters.items.status = v; if (S.pg.items) S.pg.items.page = 1; paintItems(); });
@@ -543,6 +548,7 @@ function syncDropdownOptions() {
   initMultiFilter("entStatusWrap", "كل الحالات", basicStatusOpts, v => { S.filters.ents.status = v; if (S.pg.ents) S.pg.ents.page = 1; paintEnts(); });
   initMultiFilter("availFilterCatWrap", "كل التصنيفات", catOpts, v => { S.filters.avail.cat = v; if (S.pg.avail) S.pg.avail.page = 1; paintAvail(); });
   initMultiFilter("unavailFilterCatWrap", "كل التصنيفات", catOpts, v => { S.filters.unavail.cat = v; if (S.pg.unavail) S.pg.unavail.page = 1; paintUnavail(); });
+  initMultiFilter("stagFilterCatWrap", "كل التصنيفات", catOpts, v => { S.filters.stagnant.cat = v; if (S.pg.stagnant) S.pg.stagnant.page = 1; paintStagnant(); });
 }
 
 function applySnapshot(j) {
@@ -552,13 +558,14 @@ function applySnapshot(j) {
   S.data.items = j.items || [];
   S.data.ops = j.operations || [];
   S.data.truncated = !!j.truncated;
+  if (j.failedWhs && j.failedWhs.length) toast("تعذّر تحميل بيانات: " + j.failedWhs.join("، ") + " — الأرصدة المعروضة غير مكتملة.", false);
   syncDropdownOptions();
   if (S.currentNav === "movs") paintMovs();
-  else if (S.currentNav === "deletedMovs") paintDeletedMovs();
   else if (S.currentNav === "items") paintItems();
   else if (S.currentNav === "reports") paintReports();
   else if (S.currentNav === "avail") paintAvail();
   else if (S.currentNav === "unavail") paintUnavail();
+  else if (S.currentNav === "stagnant") paintStagnant();
   else if (S.currentNav === "cats") paintCats();
   else if (S.currentNav === "docs") paintDocs();
   else if (S.currentNav === "ents") paintEnts();
@@ -618,9 +625,9 @@ function countSummaryText(label, total, deleted) {
   return `${label}: ${total} (منها ${deleted} محذوفة)`;
 }
 
-/* ========== الحركات (عمود م + رقم الحركة + رقم المستند + إظهار المحذوف بالرمادي + استعادة للآدمن) ========== */
-const MOV_COLS = ["م", "رقم الحركة", "التاريخ", "النوع", "رقم المادة", "اسم المادة", "الكمية", "المستند", "رقم المستند", "الجهة", "ملاحظات", "اسم المستخدم", "تاريخ الإدخال", "الحالة"];
-const MOV_COL_IDX = [-1, 0, 1, 2, 3, 4, 5, 6, 12, 11, 7, 8, 9, 10];
+/* ========== الحركات (رقم الفاتورة + تاريخ الفاتورة + رقم المستند + عمود م) ========== */
+const MOV_COLS = ["م", "رقم الحركة", "التاريخ", "النوع", "رقم البطاقة", "اسم المادة", "الكمية", "المستند", "رقم المستند", "الجهة", "رقم الفاتورة", "تاريخ الفاتورة", "ملاحظات", "اسم المستخدم", "تاريخ الإدخال", "الحالة"];
+const MOV_COL_IDX = [-1, 0, 1, 2, 3, 4, 5, 6, 12, 11, 13, 14, 7, 8, 9, 10];
 const isRolledStatus = s => String(s || "") === "مُدوّر" || String(s || "").startsWith("مُدوّر ");
 const isDeletedStatus = s => String(s || "") === "محذوفة";
 
@@ -643,8 +650,7 @@ function filterMovList(sourceRows, scope, excludeDeleted) {
   if (f.dateTo) rows = rows.filter(r => r[1] <= f.dateTo);
   if (f.q) {
     const q = f.q.toLowerCase();
-    /* البحث على رقم الحركة (r[0]) والاسم وبقية الحقول — وليس على الرقم التسلسلي الوهمي م */
-    rows = rows.filter(r => [r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[12], r[11], r[7], r[8], r[10], r[13]].join(" ").toLowerCase().includes(q));
+    rows = rows.filter(r => [r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[12], r[11], r[13], r[14], r[7], r[8], r[10], r[15]].join(" ").toLowerCase().includes(q));
   }
   return sortRows(rows, S.sort[scope], MOV_COL_IDX);
 }
@@ -654,18 +660,18 @@ function paintMovs() {
   const isAll = S.currentWh === "ALL", canWrite = S.user && S.user.canWrite, isAdmin = S.user && S.user.isAdmin;
   if ($("btnMovNew")) $("btnMovNew").disabled = isAll;
   $("movsHead").innerHTML = sortHeaders(MOV_COLS, "movs") + (isAll ? "<th>المستودع</th>" : "") + ((canWrite || isAdmin) ? "<th>الإجراءات</th>" : "");
-  const cols = (isAll ? 15 : 14) + ((canWrite || isAdmin) ? 1 : 0);
+  const cols = (isAll ? 17 : 16) + ((canWrite || isAdmin) ? 1 : 0);
   paint("movs", rows, (r, seq) => {
     const del = isDeletedStatus(r[10]);
     const rolled = isRolledStatus(r[10]);
-    const rowWh = isAll ? (r[14] || "") : S.currentWh;
+    const rowWh = isAll ? (r[16] || "") : S.currentWh;
     let actTd = "";
     if (canWrite || isAdmin) {
       if (del) actTd = isAdmin ? actionsHtml(r[0], { restore: true }, rowWh) : '<td class="actions"></td>';
       else if (rolled) actTd = '<td class="actions"></td>';
       else actTd = canWrite ? actionsHtml(r[0], { edit: true, del: true }, rowWh) : '<td class="actions"></td>';
     }
-    return `<tr class="${del ? "row-deleted" : ""}"><td class="col-m">${seq}</td><td class="num"><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td><span class="tag ${r[2] === "إدخال" ? "in" : "out"}">${esc(r[2])}</span></td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td class="num">${esc(r[5])}</td><td>${esc(r[6])}</td><td>${esc(r[12] || "-")}</td><td>${esc(r[11] || "-")}</td><td>${esc(r[7])}</td><td>${esc(r[8])}</td><td>${esc(r[9])}</td><td>${statusBadge(r[10])}</td>${isAll ? `<td>${esc(r[13] || "")}</td>` : ""}${actTd}</tr>`;
+    return `<tr class="${del ? "row-deleted" : ""}"><td class="col-m">${seq}</td><td class="num"><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td><span class="tag ${r[2] === "إدخال" ? "in" : "out"}">${esc(r[2])}</span></td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td class="num">${esc(r[5])}</td><td>${esc(r[6])}</td><td>${esc(r[12] || "-")}</td><td>${esc(r[11] || "-")}</td><td>${esc(r[13] || "-")}</td><td>${esc(r[14] || "-")}</td><td>${esc(r[7])}</td><td>${esc(r[8])}</td><td>${esc(r[9])}</td><td>${statusBadge(r[10])}</td>${isAll ? `<td>${esc(r[15] || "")}</td>` : ""}${actTd}</tr>`;
   }, cols);
   $("movsNote").textContent = isAll ? "عرض مدمج — اختر مستودعاً محدداً لإضافة حركة جديدة." : (S.data.truncated ? "يُعرض آخر 600 حركة فقط — التصدير من التقارير يشمل الكل." : "");
 }
@@ -690,23 +696,7 @@ $("btnMovClear").addEventListener("click", () => {
   paintMovs();
 });
 
-/* ========== جدول الحركات المحذوفة (في الإعدادات للآدمن فقط) ========== */
-function paintDeletedMovs() {
-  const q = ($("delMovSearch").value || "").toLowerCase(), isAll = S.currentWh === "ALL";
-  let rows = S.data.ops.filter(r => isDeletedStatus(r[10]));
-  if (q) rows = rows.filter(r => [r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[12], r[11], r[7], r[8]].join(" ").toLowerCase().includes(q));
-  rows = sortRows(rows, S.sort.deletedMovs, MOV_COL_IDX);
-  $("deletedMovsCount").textContent = `عدد الحركات المحذوفة: ${rows.length}`;
-  $("deletedMovsHead").innerHTML = sortHeaders(MOV_COLS, "deletedMovs") + (isAll ? "<th>المستودع</th>" : "") + "<th>استعادة</th>";
-  paint("deletedMovs", rows, (r, seq) => {
-    const rowWh = isAll ? (r[14] || "") : S.currentWh;
-    return `<tr><td class="col-m">${seq}</td><td class="num"><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td><span class="tag ${r[2] === "إدخال" ? "in" : "out"}">${esc(r[2])}</span></td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td class="num">${esc(r[5])}</td><td>${esc(r[6])}</td><td>${esc(r[12] || "-")}</td><td>${esc(r[11] || "-")}</td><td>${esc(r[7])}</td><td>${esc(r[8])}</td><td>${esc(r[9])}</td><td>${statusBadge(r[10])}</td>${isAll ? `<td>${esc(r[13] || "")}</td>` : ""}${actionsHtml(r[0], { restore: true }, rowWh)}</tr>`;
-  }, (isAll ? 15 : 14) + 1);
-}
-$("delMovSearch").addEventListener("input", debounce(() => { if (S.pg.deletedMovs) S.pg.deletedMovs.page = 1; paintDeletedMovs(); }, 120));
-$("btnDelMovClear").addEventListener("click", () => { $("delMovSearch").value = ""; if (S.pg.deletedMovs) S.pg.deletedMovs.page = 1; paintDeletedMovs(); });
-
-/* ========== نافذة موحدة لإضافة وتعديل الحركة ========== */
+/* ========== نافذة موحدة لإضافة وتعديل الحركة (تبقى مفتوحة مع البيانات بعد الحفظ حتى الإغلاق) ========== */
 function openMoveModal(existingRow, whId) {
   const isEdit = !!existingRow;
   const targetWh = whId || S.currentWh;
@@ -714,18 +704,20 @@ function openMoveModal(existingRow, whId) {
   if (isEdit && isRolledStatus(existingRow[10])) return toast("لا يمكن تعديل حركة مُدوّرة.", false);
   if (isEdit && isDeletedStatus(existingRow[10])) return toast("لا يمكن تعديل حركة محذوفة.", false);
 
-  const clientUuid = isEdit ? "" : newUuid();
+  let clientUuid = isEdit ? "" : newUuid();
   const activeDocs = S.master.docs.filter(d => !isDeletedStatus(d[2]));
   const activeEnts = S.master.ents.filter(e => !isDeletedStatus(e[4]));
   const docOpts = '<option value="">اختر المستند</option>' + activeDocs.map(d => `<option value="${esc(d[1])}" ${isEdit && d[1] === existingRow[6] ? "selected" : ""}>${esc(d[1])}</option>`).join("");
   const entOpts = '<option value="">اختر الجهة</option>' + activeEnts.map(e => `<option value="${esc(e[1])}" ${isEdit && e[1] === (existingRow[11] || "") ? "selected" : ""}>${esc(e[1])}</option>`).join("");
   const initItemVal = isEdit ? (existingRow[3] + " - " + existingRow[4]) : "";
-  const initDate = isEdit ? existingRow[1] : new Date().toISOString().slice(0, 10);
+  const todayStr = localDate();
+  const initDate = isEdit ? existingRow[1] : todayStr;
+  const initInvDate = isEdit ? (existingRow[14] || todayStr) : todayStr;
 
   const bodyHtml = `
     ${isEdit ? `<div class="hint" style="margin:0 0 8px">رقم الحركة: <b>#${esc(existingRow[0])}</b></div>` : ""}
     <div class="form-grid">
-      <label style="position:relative;grid-column:1/-1">المادة (رقم أو اسم)
+      <label style="position:relative;grid-column:1/-1">المادة (رقم البطاقة أو الاسم)
         <input id="mdMvItem" placeholder="ابدأ الكتابة للبحث…" autocomplete="off" value="${esc(initItemVal)}">
         <div id="mdMvDD" class="dd" hidden></div>
       </label>
@@ -748,8 +740,14 @@ function openMoveModal(existingRow, whId) {
       <label>رقم المستند
         <input id="mdMvDocNo" type="text" maxlength="60" autocomplete="off" value="${isEdit ? esc(existingRow[12] || "") : ""}">
       </label>
-      <label>الجهة
+      <label><span id="mdMvEntLbl">الجهة</span>
         <select id="mdMvEnt">${entOpts}</select>
+      </label>
+      <label>رقم الفاتورة
+        <input id="mdMvInvNo" type="text" maxlength="60" autocomplete="off" value="${isEdit ? esc(existingRow[13] || "") : ""}">
+      </label>
+      <label>تاريخ الفاتورة
+        <input id="mdMvInvDate" type="date" value="${esc(initInvDate)}">
       </label>
       <label style="grid-column:1/-1">ملاحظات (اختياري)
         <input id="mdMvNotes" maxlength="300" autocomplete="off" value="${isEdit ? esc(existingRow[7]) : ""}">
@@ -761,12 +759,22 @@ function openMoveModal(existingRow, whId) {
 
   const pickMdItem = () => {
     const el = $("mdMvItem"); if (!el) return null;
-    const m = /^\s*(\d+)/.exec(el.value);
-    return m ? S.data.items.find(i => i[0] === m[1] && !isDeletedStatus(i[7])) : null;
+    const raw = el.value.trim();
+    const key = raw.includes(" - ") ? raw.split(" - ")[0].trim() : raw;
+    return S.data.items.find(i => !isDeletedStatus(i[7]) && String(i[0]) === key) || null;
   };
 
   let isValidState = false;
+  const syncEntityLabel = () => {
+    const t = $("mdMvType").value, lbl = $("mdMvEntLbl");
+    if (!lbl) return;
+    if (t === "إدخال") lbl.textContent = "الجهة المورد منها";
+    else if (t === "إخراج") lbl.textContent = "الجهة المورد إليها";
+    else lbl.textContent = "الجهة";
+  };
+
   const validateMove = () => {
+    syncEntityLabel();
     const it = pickMdItem();
     const type = $("mdMvType").value;
     const qtyRaw = $("mdMvQty").value;
@@ -775,6 +783,8 @@ function openMoveModal(existingRow, whId) {
     const doc = $("mdMvDoc").value;
     const docNo = $("mdMvDocNo").value.trim();
     const ent = $("mdMvEnt").value;
+    const invNo = $("mdMvInvNo").value.trim();
+    const invDate = $("mdMvInvDate").value;
     const balEl = $("mdMvBal"), errEl = $("mdMvErr"), saveBtn = $("mdSave");
 
     let balMsg = "", errMsg = "", ok = true;
@@ -787,7 +797,7 @@ function openMoveModal(existingRow, whId) {
         : `<span class="warn">⚠ لم يُحدد رصيد أول المدة لهذه المادة بعد. حدده من صفحة المواد.</span>`;
     }
 
-    if (!it || !hasBal || !type || !qtyRaw || !(qty >= 1) || qty % 1 !== 0 || !date || !doc || !docNo || !ent) {
+    if (!it || !hasBal || !type || !qtyRaw || !(qty >= 1) || qty % 1 !== 0 || !date || !doc || !docNo || !ent || !invNo || !invDate) {
       ok = false;
     }
 
@@ -840,6 +850,8 @@ function openMoveModal(existingRow, whId) {
       doc: $("mdMvDoc").value,
       docNo: $("mdMvDocNo").value.trim(),
       entity: $("mdMvEnt").value,
+      invNo: $("mdMvInvNo").value.trim(),
+      invDate: $("mdMvInvDate").value,
       notes: $("mdMvNotes").value.trim()
     };
     if (isEdit) payload.id = existingRow[0];
@@ -851,23 +863,29 @@ function openMoveModal(existingRow, whId) {
     if (!(await confirm_(confirmText, isEdit ? "تأكيد التعديل" : "تأكيد الحفظ"))) return false;
 
     const action = isEdit ? "editMove" : "addMove";
-    if (!isEdit) enqueuePendingOp({ clientUuid, action, payload, createdAt: Date.now() });
+    if (!isEdit) enqueuePendingOp({ clientUuid, action, payload, owner: S.user ? S.user.username : "", createdAt: Date.now() });
 
     const j = await call(action, payload);
     if (j.ok && j.status === "success") {
-      if (!isEdit) removePendingOp(clientUuid);
+      if (!isEdit) {
+        removePendingOp(clientUuid);
+        clientUuid = newUuid(); // توليد معرف جديد للحركة التالية مع إبقاء البيانات معروضة
+      } else if (j.op) {
+        existingRow = j.op;
+      }
       toast(j.message, true);
       applyLightMoveResult(action, j, targetWh);
-      return true;
+      validateMove();
+      return false; // إبقاء النافذة مفتوحة مع البيانات حتى يضغط المستخدم زر الإغلاق
     }
     if (j.networkError && !isEdit) {
       toast("انقطع الاتصال بالإنترنت — تم حفظ الحركة محلياً وسيتم إرسالها تلقائياً عند عودة الاتصال.", false);
-      return true;
+      return false;
     }
     if (!isEdit) removePendingOp(clientUuid);
     toast(j.message || "فشل الحفظ.", false);
     return false;
-  }, { disableSave: true, keepDisabledCheck: () => !isValidState });
+  }, { disableSave: true, cancelText: "إغلاق", keepDisabledCheck: () => !isValidState });
 
   window._pickMoveDD = id => {
     const r = S.data.items.find(i => i[0] === id && !isDeletedStatus(i[7])); if (!r) return;
@@ -879,12 +897,12 @@ function openMoveModal(existingRow, whId) {
 
   const showMdDD = () => {
     const q = $("mdMvItem").value.trim().toLowerCase(), dd = $("mdMvDD");
-    if (!q || /^\d+\s*-/.test(q)) { dd.hidden = true; return; }
+    if (!q || /^\S+\s+-/.test(q)) { dd.hidden = true; return; }
     const out = [];
     for (let i = 0; i < S.data.items.length && out.length < 15; i++) {
       const r = S.data.items[i];
       if (isDeletedStatus(r[7])) continue;
-      if (String(r[0]).startsWith(q) || String(r[1]).toLowerCase().includes(q)) out.push(r);
+      if (String(r[0]).toLowerCase().startsWith(q) || String(r[1]).toLowerCase().includes(q)) out.push(r);
     }
     dd.innerHTML = out.map(r => `<div data-pick="${esc(r[0])}">${esc(r[0])} - ${esc(r[1])}</div>`).join("");
     dd.hidden = !out.length;
@@ -895,7 +913,7 @@ function openMoveModal(existingRow, whId) {
   $("mdMvItem").addEventListener("keydown", e => {
     if (e.key === "Enter") { e.preventDefault(); const f = $("mdMvDD").querySelector("[data-pick]"); if (f) window._pickMoveDD(f.dataset.pick); }
   });
-  ["mdMvType", "mdMvQty", "mdMvDate", "mdMvDoc", "mdMvDocNo", "mdMvEnt"].forEach(id => {
+  ["mdMvType", "mdMvQty", "mdMvDate", "mdMvDoc", "mdMvDocNo", "mdMvEnt", "mdMvInvNo", "mdMvInvDate"].forEach(id => {
     $(id).addEventListener("input", validateMove);
     $(id).addEventListener("change", validateMove);
   });
@@ -910,7 +928,7 @@ $("btnSyncPending").addEventListener("click", () => syncPendingOps(true));
 
 function editMovRow(id, whId) {
   if (S.currentWh === "ALL") return toast("اختر المستودع المحدد لتعديل الحركة.", false);
-  const r = S.data.ops.find(x => String(x[0]) === String(id) && (!whId || !x[14] || String(x[14]) === String(whId)));
+  const r = S.data.ops.find(x => String(x[0]) === String(id) && (!whId || !x[16] || String(x[16]) === String(whId)));
   if (!r) return;
   openMoveModal(r, whId || S.currentWh);
 }
@@ -933,8 +951,47 @@ async function restoreMovRow(id, whId) {
   if (j.ok && j.status === "success") applyLightMoveResult("restoreMove", j, targetWh);
 }
 
+/* ========== نوافذ تفاصيل المادة (توزيع المستودعات + حركات المادة) ========== */
+function showWhBreakdownModal(itemId) {
+  const it = S.data.items.find(x => x[0] === itemId);
+  if (!it) return;
+  const list = Array.isArray(it[8]) ? it[8] : [];
+  const rowsHtml = list.length
+    ? list.map((w, i) => `<tr><td class="col-m">${i + 1}</td><td>${esc(w.whName)}</td><td class="num"><b>${esc(w.qty)}</b> ${esc(it[2])}</td></tr>`).join("")
+    : `<tr><td class="empty" colspan="3">لا توجد أرصدة مسجلة لهذه المادة في المستودعات</td></tr>`;
+  const total = list.reduce((a, w) => a + (Number(w.qty) || 0), 0);
+  openModal(`توزيع رصيد: ${it[1]} (#${it[0]})`, `
+    <div class="sum" style="margin-top:0">إجمالي الرصيد في جميع المستودعات: <b>${total}</b> ${esc(it[2])}</div>
+    <div class="tbl-wrap"><table><thead><tr><th class="col-m">م</th><th>المستودع</th><th>الكمية</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
+  `, () => true, { hideSave: true, cancelText: "إغلاق" });
+}
+
+async function showItemMovesModal(itemId) {
+  const it = S.data.items.find(x => x[0] === itemId);
+  if (!it) return;
+  let sourceOps = S.data.ops;
+  if (S.data.truncated && S.currentWh) {
+    const j = await call("snapshot", { whId: S.currentWh, all: true });
+    if (j.ok && j.operations) sourceOps = j.operations;
+  }
+  const isAll = S.currentWh === "ALL";
+  const ops = sourceOps.filter(r => r[3] === itemId && !isDeletedStatus(r[10]));
+  let totalIn = 0, totalOut = 0;
+  ops.forEach(r => { const q = Number(r[5]) || 0; if (r[2] === "إدخال") totalIn += q; else if (r[2] === "إخراج") totalOut += q; });
+  const rowsHtml = ops.length
+    ? ops.map((r, i) => `<tr><td class="col-m">${i + 1}</td><td class="num">${esc(r[0])}</td><td>${esc(r[1])}</td><td><span class="tag ${r[2] === "إدخال" ? "in" : "out"}">${esc(r[2])}</span></td><td class="num"><b>${esc(r[5])}</b></td><td>${esc(r[6])}</td><td>${esc(r[12] || "-")}</td><td>${esc(r[11] || "-")}</td><td>${esc(r[13] || "-")}</td><td>${esc(r[14] || "-")}</td><td>${esc(r[7])}</td><td>${statusBadge(r[10])}</td>${isAll ? `<td>${esc(r[15] || "")}</td>` : ""}</tr>`).join("")
+    : `<tr><td class="empty" colspan="${isAll ? 13 : 12}">لا توجد حركات مسجلة لهذه المادة</td></tr>`;
+  openModal(`حركات المادة: ${it[1]} (بطاقة #${it[0]})`, `
+    <div class="sum" style="margin-top:0">عدد الحركات: <b>${ops.length}</b> | إجمالي الإدخال: <b>${totalIn}</b> | إجمالي الإخراج: <b>${totalOut}</b> | الرصيد الحالي: <b>${esc(it[5] || "0")}</b> ${esc(it[2])}</div>
+    <div class="tbl-wrap"><table><thead><tr><th class="col-m">م</th><th>رقم الحركة</th><th>التاريخ</th><th>النوع</th><th>الكمية</th><th>المستند</th><th>رقم المستند</th><th>الجهة</th><th>رقم الفاتورة</th><th>تاريخ الفاتورة</th><th>ملاحظات</th><th>الحالة</th>${isAll ? "<th>المستودع</th>" : ""}</tr></thead><tbody>${rowsHtml}</tbody></table></div>
+  `, () => true, { hideSave: true, cancelText: "إغلاق", wide: true });
+}
+
 /* ========== Row actions dispatch ========== */
 function handleRowAct(act, id, sub) {
+  if (act === "whBreak") return showWhBreakdownModal(id);
+  if (act === "itemMoves") return showItemMovesModal(id);
+  if (act === "restoreLogMove") return restoreMovRow(id, sub);
   if (act === "del") {
     if (S.currentNav === "movs") return delMovRow(id, sub);
     if (S.currentNav === "cats") return delCatRow(id);
@@ -954,7 +1011,7 @@ function handleRowAct(act, id, sub) {
     if (S.currentNav === "users") return editUserRow(id);
   }
   if (act === "restore") {
-    if (S.currentNav === "movs" || S.currentNav === "deletedMovs") return restoreMovRow(id, sub);
+    if (S.currentNav === "movs") return restoreMovRow(id, sub);
     if (S.currentNav === "cats") return restoreCatRow(id);
     if (S.currentNav === "items") return restoreItemRow(id);
     if (S.currentNav === "docs") return restoreDocRow(id);
@@ -980,13 +1037,13 @@ function paintCats() {
   let rows = S.master.cats.map(c => [c[0], c[1], String(counts[c[1]] || 0), c[2] || "فعال"]);
   if (fs && fs.length) rows = rows.filter(r => fs.includes(r[3]));
   if (q) rows = rows.filter(c => (c[0] + " " + c[1]).toLowerCase().includes(q));
-  rows = sortRows(rows, S.sort.cats);
+  rows = sortRows(rows, S.sort.cats, [-1, 0, 1, 2, 3]);
   const canEdit = S.user && S.user.isAdmin;
-  $("catsHead").innerHTML = sortHeaders(["الرقم التسلسلي", "اسم التصنيف", "عدد المواد", "الحالة"], "cats") + (canEdit ? "<th></th>" : "");
-  paint("cats", rows, r => {
+  $("catsHead").innerHTML = sortHeaders(["م", "الرقم", "اسم التصنيف", "عدد المواد", "الحالة"], "cats") + (canEdit ? "<th></th>" : "");
+  paint("cats", rows, (r, seq) => {
     const del = isDeletedStatus(r[3]);
-    return `<tr class="${del ? "row-deleted" : ""}"><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="num"><span class="tag">${esc(r[2])}</span></td><td>${statusBadge(r[3])}</td>${canEdit ? actionsHtml(r[0], del ? { restore: true } : { edit: true, del: true }) : ""}</tr>`;
-  }, canEdit ? 5 : 4);
+    return `<tr class="${del ? "row-deleted" : ""}"><td class="col-m">${seq}</td><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="num"><span class="tag">${esc(r[2])}</span></td><td>${statusBadge(r[3])}</td>${canEdit ? actionsHtml(r[0], del ? { restore: true } : { edit: true, del: true }) : ""}</tr>`;
+  }, canEdit ? 6 : 5);
 }
 $("catSearch").addEventListener("input", debounce(() => { if (S.pg.cats) S.pg.cats.page = 1; paintCats(); }, 120));
 $("btnCatClear").addEventListener("click", () => {
@@ -1035,34 +1092,36 @@ async function restoreCatRow(id) {
 }
 $("btnCatExp").addEventListener("click", () => {
   const counts = getCatCounts();
-  exportXls("التصنيفات", ["الرقم التسلسلي", "اسم التصنيف", "عدد المواد", "الحالة"], S.master.cats.map(c => [c[0], c[1], String(counts[c[1]] || 0), c[2] || "فعال"]));
+  exportXls("التصنيفات", ["م", "الرقم", "اسم التصنيف", "عدد المواد", "الحالة"], S.master.cats.map((c, idx) => [String(idx + 1), c[0], c[1], String(counts[c[1]] || 0), c[2] || "فعال"]));
 });
 $("btnCatPrint").addEventListener("click", () => window.print());
 
-/* ========== المواد ========== */
+/* ========== المواد (رقم البطاقة اليدوي + الضغط على اسم المادة والرصيد في الكل) ========== */
 function paintItems() {
-  const q = ($("itemSearch").value || "").toLowerCase(), fc = S.filters.items.cat, fs = S.filters.items.status;
+  const q = ($("itemSearch").value || "").toLowerCase(), fc = S.filters.items.cat, fs = S.filters.items.status, isAll = S.currentWh === "ALL";
   const total = S.data.items.length, deleted = S.data.items.filter(i => isDeletedStatus(i[7])).length;
   $("itemsCount").textContent = countSummaryText("عدد المواد", total, deleted);
   let rows = S.data.items.slice();
   if (fc && fc.length) rows = rows.filter(i => fc.includes(i[3]));
   if (fs && fs.length) rows = rows.filter(i => fs.includes(i[7] || "فعال"));
   if (q) rows = rows.filter(i => (i[0] + " " + i[1] + " " + i[3]).toLowerCase().includes(q));
-  rows = sortRows(rows, S.sort.items);
+  rows = sortRows(rows, S.sort.items, [-1, 0, 1, 2, 3, 4, 5, 7]);
   const isAdmin = S.user && S.user.isAdmin, canWrite = S.user && S.user.canWrite;
-  $("itemsHead").innerHTML = sortHeaders(["الرقم التسلسلي", "اسم المادة", "الوحدة", "التصنيف", "أول المدة", "الرصيد الحالي", "الحالة"], "items") + ((isAdmin || canWrite) ? "<th></th>" : "");
+  $("itemsHead").innerHTML = sortHeaders(["م", "رقم البطاقة", "اسم المادة", "الوحدة", "التصنيف", "أول المدة", "الرصيد الحالي", "الحالة"], "items") + ((isAdmin || canWrite) ? "<th></th>" : "");
   const showActions = isAdmin || canWrite;
-  paint("items", rows, r => {
+  paint("items", rows, (r, seq) => {
     const del = isDeletedStatus(r[7]), hasOpen = r[6] === 1;
     const opening = !hasOpen ? '<span class="warn">غير محدد</span>' : esc(r[4]);
-    const current = r[5] === "" ? "0" : esc(r[5]);
+    const currentVal = r[5] === "" ? "0" : r[5];
+    const currentHtml = isAll ? `<button type="button" class="btn-link num" data-rowact="whBreak" data-id="${esc(r[0])}" title="عرض توزيع المستودعات">${esc(currentVal)}</button>` : `<b>${esc(currentVal)}</b>`;
+    const nameHtml = `<button type="button" class="btn-link" data-rowact="itemMoves" data-id="${esc(r[0])}" title="عرض حركات المادة">${esc(r[1])}</button>`;
     let actTd = "";
     if (showActions) {
       if (del) actTd = isAdmin ? actionsHtml(r[0], { restore: true }) : '<td class="actions"></td>';
       else actTd = actionsHtml(r[0], { edit: isAdmin, del: isAdmin, setOpening: isAdmin || (canWrite && !hasOpen) });
     }
-    return `<tr class="${del ? "row-deleted" : ""}"><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td class="num">${opening}</td><td class="num"><b>${current}</b></td><td>${statusBadge(r[7] || "فعال")}</td>${actTd}</tr>`;
-  }, showActions ? 8 : 7);
+    return `<tr class="${del ? "row-deleted" : ""}"><td class="col-m">${seq}</td><td>${esc(r[0])}</td><td>${nameHtml}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td class="num">${opening}</td><td class="num">${currentHtml}</td><td>${statusBadge(r[7] || "فعال")}</td>${actTd}</tr>`;
+  }, showActions ? 9 : 8);
 }
 $("itemSearch").addEventListener("input", debounce(() => { if (S.pg.items) S.pg.items.page = 1; paintItems(); }, 120));
 $("btnItemClear").addEventListener("click", () => {
@@ -1075,11 +1134,11 @@ $("btnItemClear").addEventListener("click", () => {
 $("btnItemNew").addEventListener("click", () => {
   const activeCats = S.master.cats.filter(c => !isDeletedStatus(c[2]));
   const catsOpts = activeCats.map(c => `<option value="${esc(c[1])}">${esc(c[1])}</option>`).join("");
-  openModal("إضافة مادة جديدة", `<div class="form-grid"><label>اسم المادة<input id="mdName" maxlength="120" autocomplete="off"></label><label>الوحدة<input id="mdUnit" maxlength="30" autocomplete="off"></label><label>التصنيف<select id="mdCat">${catsOpts}</select></label></div>`, async () => {
-    const name = $("mdName").value.trim(), unit = $("mdUnit").value.trim(), category = $("mdCat").value;
-    if (!name || !category) { toast("أدخل اسم المادة والتصنيف.", false); return false; }
-    if (!(await confirm_("إضافة المادة «" + name + "»؟", "تأكيد الإضافة"))) return false;
-    const j = await call("addItem", { name, unit, category }); toast(j.message, j.ok);
+  openModal("إضافة مادة جديدة", `<div class="form-grid"><label>رقم البطاقة<input id="mdCardNo" maxlength="40" autocomplete="off"></label><label>اسم المادة<input id="mdName" maxlength="120" autocomplete="off"></label><label>الوحدة<input id="mdUnit" maxlength="30" autocomplete="off"></label><label>التصنيف<select id="mdCat">${catsOpts}</select></label></div>`, async () => {
+    const cardNo = $("mdCardNo").value.trim(), name = $("mdName").value.trim(), unit = $("mdUnit").value.trim(), category = $("mdCat").value;
+    if (!cardNo || !name || !category) { toast("أدخل رقم البطاقة واسم المادة والتصنيف.", false); return false; }
+    if (!(await confirm_("إضافة المادة «" + name + "» برقم بطاقة " + cardNo + "؟", "تأكيد الإضافة"))) return false;
+    const j = await call("addItem", { cardNo, name, unit, category }); toast(j.message, j.ok);
     if (j.ok && j.row) { S.data.items.push(j.row); syncDropdownOptions(); paintItems(); }
     return j.ok;
   });
@@ -1088,14 +1147,14 @@ function editItemRow(id) {
   const it = S.data.items.find(x => x[0] === id); if (!it || isDeletedStatus(it[7])) return;
   const activeCats = S.master.cats.filter(c => !isDeletedStatus(c[2]) || c[1] === it[3]);
   const catsOpts = activeCats.map(c => `<option value="${esc(c[1])}" ${c[1] === it[3] ? "selected" : ""}>${esc(c[1])}</option>`).join("");
-  openModal("تعديل مادة #" + id, `<div class="form-grid"><label>اسم المادة<input id="mdName" maxlength="120" autocomplete="off" value="${esc(it[1])}"></label><label>الوحدة<input id="mdUnit" maxlength="30" autocomplete="off" value="${esc(it[2])}"></label><label>التصنيف<select id="mdCat">${catsOpts}</select></label></div>`, async () => {
-    const name = $("mdName").value.trim(), unit = $("mdUnit").value.trim(), category = $("mdCat").value;
-    if (!name || !category) { toast("أدخل اسم المادة والتصنيف.", false); return false; }
+  openModal("تعديل مادة #" + id, `<div class="form-grid"><label>رقم البطاقة<input id="mdCardNo" maxlength="40" autocomplete="off" value="${esc(it[0])}"></label><label>اسم المادة<input id="mdName" maxlength="120" autocomplete="off" value="${esc(it[1])}"></label><label>الوحدة<input id="mdUnit" maxlength="30" autocomplete="off" value="${esc(it[2])}"></label><label>التصنيف<select id="mdCat">${catsOpts}</select></label></div>`, async () => {
+    const cardNo = $("mdCardNo").value.trim(), name = $("mdName").value.trim(), unit = $("mdUnit").value.trim(), category = $("mdCat").value;
+    if (!cardNo || !name || !category) { toast("أدخل رقم البطاقة واسم المادة والتصنيف.", false); return false; }
     if (!(await confirm_("تعديل المادة؟", "تأكيد التعديل"))) return false;
-    const j = await call("editItem", { id, name, unit, category }); toast(j.message, j.ok);
+    const j = await call("editItem", { id, cardNo, name, unit, category }); toast(j.message, j.ok);
     if (j.ok) {
-      it[1] = name; it[2] = unit; it[3] = category;
-      S.data.ops.forEach(o => { if (o[3] === id) o[4] = name; });
+      it[0] = cardNo; it[1] = name; it[2] = unit; it[3] = category;
+      S.data.ops.forEach(o => { if (o[3] === id) { o[3] = cardNo; o[4] = name; } });
       syncDropdownOptions(); paintItems();
     }
     return j.ok;
@@ -1128,7 +1187,7 @@ function setOpeningRow(id) {
     return j.ok;
   });
 }
-$("btnItemExp").addEventListener("click", () => exportXls("المواد", ["الرقم التسلسلي", "اسم المادة", "الوحدة", "التصنيف", "رصيد أول المدة", "الرصيد الحالي", "الحالة"], S.data.items.map(r => [r[0], r[1], r[2], r[3], r[6] === 1 ? r[4] : "-", r[5] || "0", r[7] || "فعال"])));
+$("btnItemExp").addEventListener("click", () => exportXls("المواد", ["م", "رقم البطاقة", "اسم المادة", "الوحدة", "التصنيف", "رصيد أول المدة", "الرصيد الحالي", "الحالة"], S.data.items.map((r, idx) => [String(idx + 1), r[0], r[1], r[2], r[3], r[6] === 1 ? r[4] : "-", r[5] || "0", r[7] || "فعال"])));
 $("btnItemPrint").addEventListener("click", () => window.print());
 
 /* ========== المستندات ========== */
@@ -1139,13 +1198,13 @@ function paintDocs() {
   let rows = S.master.docs.map(d => [d[0], d[1], d[2] || "فعال"]);
   if (fs && fs.length) rows = rows.filter(r => fs.includes(r[2]));
   if (q) rows = rows.filter(d => (d[0] + " " + d[1]).toLowerCase().includes(q));
-  rows = sortRows(rows, S.sort.docs);
+  rows = sortRows(rows, S.sort.docs, [-1, 0, 1, 2]);
   const canEdit = S.user && S.user.isAdmin;
-  $("docsHead").innerHTML = sortHeaders(["الرقم التسلسلي", "اسم المستند", "الحالة"], "docs") + (canEdit ? "<th></th>" : "");
-  paint("docs", rows, r => {
+  $("docsHead").innerHTML = sortHeaders(["م", "الرقم", "اسم المستند", "الحالة"], "docs") + (canEdit ? "<th></th>" : "");
+  paint("docs", rows, (r, seq) => {
     const del = isDeletedStatus(r[2]);
-    return `<tr class="${del ? "row-deleted" : ""}"><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${statusBadge(r[2])}</td>${canEdit ? actionsHtml(r[0], del ? { restore: true } : { edit: true, del: true }) : ""}</tr>`;
-  }, canEdit ? 4 : 3);
+    return `<tr class="${del ? "row-deleted" : ""}"><td class="col-m">${seq}</td><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${statusBadge(r[2])}</td>${canEdit ? actionsHtml(r[0], del ? { restore: true } : { edit: true, del: true }) : ""}</tr>`;
+  }, canEdit ? 5 : 4);
 }
 $("docSearch").addEventListener("input", debounce(() => { if (S.pg.docs) S.pg.docs.page = 1; paintDocs(); }, 120));
 $("btnDocClear").addEventListener("click", () => {
@@ -1192,7 +1251,7 @@ async function restoreDocRow(id) {
   const j = await call("restoreDoc", { id }); toast(j.message, j.ok);
   if (j.ok) { d[2] = "فعال"; syncDropdownOptions(); paintDocs(); }
 }
-$("btnDocExp").addEventListener("click", () => exportXls("المستندات", ["الرقم التسلسلي", "اسم المستند", "الحالة"], S.master.docs.map(d => [d[0], d[1], d[2] || "فعال"])));
+$("btnDocExp").addEventListener("click", () => exportXls("المستندات", ["م", "الرقم", "اسم المستند", "الحالة"], S.master.docs.map((d, idx) => [String(idx + 1), d[0], d[1], d[2] || "فعال"])));
 $("btnDocPrint").addEventListener("click", () => window.print());
 
 /* ========== الجهات ========== */
@@ -1203,13 +1262,13 @@ function paintEnts() {
   let rows = S.master.ents.map(e => [e[0], e[1], e[2] || "0", e[3] || "0", e[4] || "فعال"]);
   if (fs && fs.length) rows = rows.filter(r => fs.includes(r[4]));
   if (q) rows = rows.filter(e => (e[0] + " " + e[1]).toLowerCase().includes(q));
-  rows = sortRows(rows, S.sort.ents);
+  rows = sortRows(rows, S.sort.ents, [-1, 0, 1, 2, 3, 4]);
   const canEdit = S.user && S.user.isAdmin;
-  $("entsHead").innerHTML = sortHeaders(["الرقم التسلسلي", "اسم الجهة", "عدد المواد الموردة منها", "عدد المواد الموردة إليها", "الحالة"], "ents") + (canEdit ? "<th></th>" : "");
-  paint("ents", rows, r => {
+  $("entsHead").innerHTML = sortHeaders(["م", "الرقم", "اسم الجهة", "عدد المواد الموردة منها", "عدد المواد الموردة إليها", "الحالة"], "ents") + (canEdit ? "<th></th>" : "");
+  paint("ents", rows, (r, seq) => {
     const del = isDeletedStatus(r[4]);
-    return `<tr class="${del ? "row-deleted" : ""}"><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="num"><span class="tag in">${esc(r[2])}</span></td><td class="num"><span class="tag out">${esc(r[3])}</span></td><td>${statusBadge(r[4])}</td>${canEdit ? actionsHtml(r[0], del ? { restore: true } : { edit: true, del: true }) : ""}</tr>`;
-  }, canEdit ? 6 : 5);
+    return `<tr class="${del ? "row-deleted" : ""}"><td class="col-m">${seq}</td><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="num"><span class="tag in">${esc(r[2])}</span></td><td class="num"><span class="tag out">${esc(r[3])}</span></td><td>${statusBadge(r[4])}</td>${canEdit ? actionsHtml(r[0], del ? { restore: true } : { edit: true, del: true }) : ""}</tr>`;
+  }, canEdit ? 7 : 6);
 }
 $("entSearch").addEventListener("input", debounce(() => { if (S.pg.ents) S.pg.ents.page = 1; paintEnts(); }, 120));
 $("btnEntClear").addEventListener("click", () => {
@@ -1256,7 +1315,7 @@ async function restoreEntRow(id) {
   const j = await call("restoreEnt", { id }); toast(j.message, j.ok);
   if (j.ok) { e[4] = "فعال"; syncDropdownOptions(); paintEnts(); }
 }
-$("btnEntExp").addEventListener("click", () => exportXls("الجهات", ["الرقم التسلسلي", "اسم الجهة", "عدد المواد الموردة منها", "عدد المواد الموردة إليها", "الحالة"], S.master.ents.map(r => [r[0], r[1], r[2] || "0", r[3] || "0", r[4] || "فعال"])));
+$("btnEntExp").addEventListener("click", () => exportXls("الجهات", ["م", "الرقم", "اسم الجهة", "عدد المواد الموردة منها", "عدد المواد الموردة إليها", "الحالة"], S.master.ents.map((r, idx) => [String(idx + 1), r[0], r[1], r[2] || "0", r[3] || "0", r[4] || "فعال"])));
 $("btnEntPrint").addEventListener("click", () => window.print());
 
 /* ========== المستودعات (للمدير فقط) ========== */
@@ -1269,11 +1328,11 @@ function paintWhs() {
   const total = list.length, deleted = list.filter(w => isDeletedStatus(w.status)).length;
   $("whsCount").textContent = countSummaryText("عدد المستودعات", total, deleted);
   let rows = q ? list.filter(w => (w.id + " " + w.name).toLowerCase().includes(q)) : list.slice();
-  $("whsHead").innerHTML = "<th>ID</th><th>اسم المستودع</th><th>الحالة</th><th>تاريخ الإنشاء</th><th></th>";
-  paint("whs", rows, w => {
+  $("whsHead").innerHTML = `<th class="col-m">م</th><th>ID</th><th>اسم المستودع</th><th>الحالة</th><th>تاريخ الإنشاء</th><th></th>`;
+  paint("whs", rows, (w, seq) => {
     const del = isDeletedStatus(w.status);
-    return `<tr class="${del ? "row-deleted" : ""}"><td>${esc(w.id)}</td><td>${esc(w.name)}</td><td>${statusBadge(w.status)}</td><td>${esc(w.createdAt)}</td>${actionsHtml(w.id, del ? { restore: true } : { edit: true, del: true })}</tr>`;
-  }, 5);
+    return `<tr class="${del ? "row-deleted" : ""}"><td class="col-m">${seq}</td><td>${esc(w.id)}</td><td>${esc(w.name)}</td><td>${statusBadge(w.status)}</td><td>${esc(w.createdAt)}</td>${actionsHtml(w.id, del ? { restore: true } : { edit: true, del: true })}</tr>`;
+  }, 6);
 }
 async function loadWhs() {
   if (!(S.user && S.user.isAdmin)) return;
@@ -1317,7 +1376,7 @@ async function restoreWhRow(id) {
   const j = await call("restoreWh", { id }); toast(j.message, j.ok);
   if (j.ok) { await refreshWhList(); await loadWhs(); }
 }
-$("btnWhExp").addEventListener("click", () => exportXls("المستودعات", ["ID", "اسم المستودع", "الحالة", "تاريخ الإنشاء"], (S._whList || []).map(w => [w.id, w.name, w.status, w.createdAt])));
+$("btnWhExp").addEventListener("click", () => exportXls("المستودعات", ["م", "ID", "اسم المستودع", "الحالة", "تاريخ الإنشاء"], (S._whList || []).map((w, idx) => [String(idx + 1), w.id, w.name, w.status, w.createdAt])));
 $("btnWhPrint").addEventListener("click", () => window.print());
 
 /* ========== التقارير ========== */
@@ -1327,7 +1386,7 @@ function paintReports() {
   rows.forEach(r => { const q = Number(r[5]) || 0; if (r[2] === "إدخال") ai += q; else if (r[2] === "إخراج") ao += q; });
   $("rpSum").innerHTML = `عدد الحركات: <b>${rows.length}</b> | إجمالي الإدخال: <b>${ai}</b> | إجمالي الإخراج: <b>${ao}</b>`;
   $("reportsHead").innerHTML = sortHeaders(MOV_COLS, "reports") + (isAll ? "<th>المستودع</th>" : "");
-  paint("reports", rows, (r, seq) => `<tr><td class="col-m">${seq}</td><td class="num"><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td><span class="tag ${r[2] === "إدخال" ? "in" : "out"}">${esc(r[2])}</span></td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td class="num">${esc(r[5])}</td><td>${esc(r[6])}</td><td>${esc(r[12] || "-")}</td><td>${esc(r[11] || "-")}</td><td>${esc(r[7])}</td><td>${esc(r[8])}</td><td>${esc(r[9])}</td><td>${esc(r[10])}</td>${isAll ? `<td>${esc(r[13] || "")}</td>` : ""}</tr>`, isAll ? 15 : 14);
+  paint("reports", rows, (r, seq) => `<tr><td class="col-m">${seq}</td><td class="num"><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td><span class="tag ${r[2] === "إدخال" ? "in" : "out"}">${esc(r[2])}</span></td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td class="num">${esc(r[5])}</td><td>${esc(r[6])}</td><td>${esc(r[12] || "-")}</td><td>${esc(r[11] || "-")}</td><td>${esc(r[13] || "-")}</td><td>${esc(r[14] || "-")}</td><td>${esc(r[7])}</td><td>${esc(r[8])}</td><td>${esc(r[9])}</td><td>${esc(r[10])}</td>${isAll ? `<td>${esc(r[15] || "")}</td>` : ""}</tr>`, isAll ? 17 : 16);
 }
 const onRepFilter = debounce(() => {
   S.filters.reports.dateFrom = $("rfDateFrom").value;
@@ -1357,8 +1416,8 @@ $("btnRepExp").addEventListener("click", async () => {
   }
   const isAll = S.currentWh === "ALL";
   const rows = filterMovList(source, "reports", true).map((r, idx) => {
-    const rowOut = [String(idx + 1), r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[12] || "", r[11] || "", r[7], r[8], r[9], r[10]];
-    if (isAll) rowOut.push(r[13] || "");
+    const rowOut = [String(idx + 1), r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[12] || "", r[11] || "", r[13] || "", r[14] || "", r[7], r[8], r[9], r[10]];
+    if (isAll) rowOut.push(r[15] || "");
     return rowOut;
   });
   const head = [...MOV_COLS]; if (isAll) head.push("المستودع");
@@ -1371,14 +1430,19 @@ function getAvailRows() {
   let rows = S.data.items.filter(r => !isDeletedStatus(r[7]) && (Number(r[5]) || 0) > 0);
   if (fc && fc.length) rows = rows.filter(r => fc.includes(r[3]));
   if (q) rows = rows.filter(r => (r[0] + " " + r[1] + " " + r[3]).toLowerCase().includes(q));
-  return sortRows(rows, S.sort.avail);
+  return sortRows(rows, S.sort.avail, [-1, 0, 1, 2, 3, 4, 5]);
 }
 function paintAvail() {
   const rows = getAvailRows(), isAll = S.currentWh === "ALL";
   const totalQty = rows.reduce((acc, r) => acc + (Number(r[5]) || 0), 0);
   $("availSum").innerHTML = `${isAll ? "إجمالي المواد المتوفرة في جميع المستودعات" : "المواد المتوفرة في المستودع المحدد"}: <b>${rows.length}</b> مادة | إجمالي الكميات: <b>${totalQty}</b>`;
-  $("availHead").innerHTML = sortHeaders(["الرقم التسلسلي", "اسم المادة", "الوحدة", "التصنيف", "أول المدة", isAll ? "العدد الكلي المتوفر" : "الكمية المتوفرة"], "avail");
-  paint("avail", rows, r => `<tr><td class="num">${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td class="num">${r[6] === 1 ? esc(r[4]) : "-"}</td><td class="num"><span class="tag in"><b>${esc(r[5])}</b></span></td></tr>`, 6);
+  $("availHead").innerHTML = sortHeaders(["م", "رقم البطاقة", "اسم المادة", "الوحدة", "التصنيف", "أول المدة", isAll ? "العدد الكلي المتوفر" : "الكمية المتوفرة"], "avail");
+  paint("avail", rows, (r, seq) => {
+    const qtyHtml = isAll
+      ? `<button type="button" class="btn-link num" data-rowact="whBreak" data-id="${esc(r[0])}" title="عرض توزيع المستودعات"><span class="tag in"><b>${esc(r[5])}</b></span></button>`
+      : `<span class="tag in"><b>${esc(r[5])}</b></span>`;
+    return `<tr><td class="col-m">${seq}</td><td class="num">${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td class="num">${r[6] === 1 ? esc(r[4]) : "-"}</td><td class="num">${qtyHtml}</td></tr>`;
+  }, 7);
 }
 $("availSearch").addEventListener("input", debounce(() => { if (S.pg.avail) S.pg.avail.page = 1; paintAvail(); }, 120));
 $("btnAvailClear").addEventListener("click", () => {
@@ -1391,8 +1455,8 @@ $("btnAvailClear").addEventListener("click", () => {
 $("btnAvailPrint").addEventListener("click", () => window.print());
 $("btnAvailExp").addEventListener("click", () => {
   const isAll = S.currentWh === "ALL";
-  const rows = getAvailRows().map(r => [r[0], r[1], r[2], r[3], r[6] === 1 ? r[4] : "-", r[5] || "0"]);
-  exportXls("تقرير_المواد_المتوفرة", ["الرقم التسلسلي", "اسم المادة", "الوحدة", "التصنيف", "رصيد أول المدة", isAll ? "العدد الكلي المتوفر" : "الكمية المتوفرة"], rows);
+  const rows = getAvailRows().map((r, idx) => [String(idx + 1), r[0], r[1], r[2], r[3], r[6] === 1 ? r[4] : "-", r[5] || "0"]);
+  exportXls("تقرير_المواد_المتوفرة", ["م", "رقم البطاقة", "اسم المادة", "الوحدة", "التصنيف", "رصيد أول المدة", isAll ? "العدد الكلي المتوفر" : "الكمية المتوفرة"], rows);
 });
 
 function getUnavailRows() {
@@ -1400,13 +1464,13 @@ function getUnavailRows() {
   let rows = S.data.items.filter(r => !isDeletedStatus(r[7]) && (Number(r[5]) || 0) <= 0);
   if (fc && fc.length) rows = rows.filter(r => fc.includes(r[3]));
   if (q) rows = rows.filter(r => (r[0] + " " + r[1] + " " + r[3]).toLowerCase().includes(q));
-  return sortRows(rows, S.sort.unavail);
+  return sortRows(rows, S.sort.unavail, [-1, 0, 1, 2, 3, 4, 5]);
 }
 function paintUnavail() {
   const rows = getUnavailRows(), isAll = S.currentWh === "ALL";
   $("unavailSum").innerHTML = `${isAll ? "المواد غير المتوفرة أبداً في كل المستودعات" : "المواد غير المتوفرة في المستودع المحدد"}: <b>${rows.length}</b> مادة`;
-  $("unavailHead").innerHTML = sortHeaders(["الرقم التسلسلي", "اسم المادة", "الوحدة", "التصنيف", "أول المدة", "الرصيد الحالي"], "unavail");
-  paint("unavail", rows, r => `<tr><td class="num">${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td class="num">${r[6] === 1 ? esc(r[4]) : '<span class="warn">غير محدد</span>'}</td><td class="num"><span class="tag out">0</span></td></tr>`, 6);
+  $("unavailHead").innerHTML = sortHeaders(["م", "رقم البطاقة", "اسم المادة", "الوحدة", "التصنيف", "أول المدة", "الرصيد الحالي"], "unavail");
+  paint("unavail", rows, (r, seq) => `<tr><td class="col-m">${seq}</td><td class="num">${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td class="num">${r[6] === 1 ? esc(r[4]) : '<span class="warn">غير محدد</span>'}</td><td class="num"><span class="tag out">0</span></td></tr>`, 7);
 }
 $("unavailSearch").addEventListener("input", debounce(() => { if (S.pg.unavail) S.pg.unavail.page = 1; paintUnavail(); }, 120));
 $("btnUnavailClear").addEventListener("click", () => {
@@ -1418,11 +1482,58 @@ $("btnUnavailClear").addEventListener("click", () => {
 });
 $("btnUnavailPrint").addEventListener("click", () => window.print());
 $("btnUnavailExp").addEventListener("click", () => {
-  const rows = getUnavailRows().map(r => [r[0], r[1], r[2], r[3], r[6] === 1 ? r[4] : "غير محدد", r[5] || "0"]);
-  exportXls("تقرير_المواد_غير_المتوفرة", ["الرقم التسلسلي", "اسم المادة", "الوحدة", "التصنيف", "رصيد أول المدة", "الرصيد الحالي"], rows);
+  const rows = getUnavailRows().map((r, idx) => [String(idx + 1), r[0], r[1], r[2], r[3], r[6] === 1 ? r[4] : "غير محدد", r[5] || "0"]);
+  exportXls("تقرير_المواد_غير_المتوفرة", ["م", "رقم البطاقة", "اسم المادة", "الوحدة", "التصنيف", "رصيد أول المدة", "الرصيد الحالي"], rows);
 });
 
-/* ========== المستخدمون (حذف منطقي + استعادة + عداد) ========== */
+/* ========== تقرير المواد الراكدة ========== */
+function defaultStagDate() {
+  const d = new Date();
+  d.setMonth(d.getMonth() - 6);
+  return localDate(d);
+}
+function getStagnantRows() {
+  if (!$("stagDate").value) $("stagDate").value = defaultStagDate();
+  const sinceDate = $("stagDate").value;
+  const q = ($("stagSearch").value || "").toLowerCase(), fc = S.filters.stagnant.cat;
+  const lastMoveByItem = {};
+  S.data.ops.forEach(o => {
+    if (isDeletedStatus(o[10])) return;
+    const iid = o[3], dt = o[1] || "";
+    if (!lastMoveByItem[iid] || dt > lastMoveByItem[iid]) lastMoveByItem[iid] = dt;
+  });
+  let rows = S.data.items.filter(r => {
+    if (isDeletedStatus(r[7])) return false;
+    const lm = lastMoveByItem[r[0]] || "";
+    return !lm || lm < sinceDate;
+  }).map(r => [r[0], r[1], r[3], r[5] || "0", lastMoveByItem[r[0]] || "لا توجد حركات", "مادة راكدة"]);
+  if (fc && fc.length) rows = rows.filter(r => fc.includes(r[2]));
+  if (q) rows = rows.filter(r => (r[0] + " " + r[1] + " " + r[2]).toLowerCase().includes(q));
+  return sortRows(rows, S.sort.stagnant, [-1, 0, 1, 2, 3, 4, 5]);
+}
+function paintStagnant() {
+  const rows = getStagnantRows();
+  $("stagSum").innerHTML = `المواد الراكدة (بدون حركة منذ <b>${esc($("stagDate").value)}</b> وحتى اليوم): <b>${rows.length}</b> مادة`;
+  $("stagnantHead").innerHTML = sortHeaders(["م", "رقم البطاقة", "اسم المادة", "التصنيف", "الرصيد الحالي", "آخر حركة", "الحالة"], "stagnant");
+  paint("stagnant", rows, (r, seq) => `<tr><td class="col-m">${seq}</td><td class="num">${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td class="num"><b>${esc(r[3])}</b></td><td>${esc(r[4])}</td><td><span class="tag out">${esc(r[5])}</span></td></tr>`, 7);
+}
+$("stagDate").addEventListener("change", () => { if (S.pg.stagnant) S.pg.stagnant.page = 1; paintStagnant(); });
+$("stagSearch").addEventListener("input", debounce(() => { if (S.pg.stagnant) S.pg.stagnant.page = 1; paintStagnant(); }, 120));
+$("btnStagClear").addEventListener("click", () => {
+  $("stagSearch").value = "";
+  $("stagDate").value = defaultStagDate();
+  if (MF_INSTANCES.stagFilterCatWrap) MF_INSTANCES.stagFilterCatWrap.clear();
+  S.filters.stagnant = { cat: [], q: "" };
+  if (S.pg.stagnant) S.pg.stagnant.page = 1;
+  paintStagnant();
+});
+$("btnStagPrint").addEventListener("click", () => window.print());
+$("btnStagExp").addEventListener("click", () => {
+  const rows = getStagnantRows().map((r, idx) => [String(idx + 1), r[0], r[1], r[2], r[3], r[4], r[5]]);
+  exportXls("تقرير_المواد_الراكدة", ["م", "رقم البطاقة", "اسم المادة", "التصنيف", "الرصيد الحالي", "آخر حركة", "الحالة"], rows);
+});
+
+/* ========== المستخدمون ========== */
 function buildWhDropdownHtml(selectedIds) {
   const sel = new Set((selectedIds || []).map(String));
   const label = sel.size ? S.whs.filter(w => sel.has(String(w.id))).map(w => w.name).join("، ") : "اختر المستودعات…";
@@ -1446,15 +1557,15 @@ function paintUsers() {
   const total = S.users.length, deleted = S.users.filter(u => isDeletedStatus(u.status)).length;
   $("usersCount").textContent = countSummaryText("عدد المستخدمين", total, deleted);
   let rows = q ? S.users.filter(u => (u.id + " " + u.username + " " + u.fullName).toLowerCase().includes(q)) : S.users;
-  $("usersHead").innerHTML = "<th>المعرف</th><th>اسم المستخدم</th><th>الاسم الكامل</th><th>الصلاحية</th><th>المستودعات</th><th>حالة الحساب</th><th>حالة الاتصال</th><th></th>";
-  paint("users", rows, u => {
+  $("usersHead").innerHTML = `<th class="col-m">م</th><th>المعرف</th><th>اسم المستخدم</th><th>الاسم الكامل</th><th>الصلاحية</th><th>المستودعات</th><th>حالة الحساب</th><th>حالة الاتصال</th><th></th>`;
+  paint("users", rows, (u, seq) => {
     const del = isDeletedStatus(u.status);
     const whNames = u.role === "مدير" ? "الكل" : u.warehouses.map(wid => { const f = S.whs.find(w => String(w.id) === String(wid)); return f ? f.name : wid; }).join("، ");
     const statusHtml = u.online && !del
       ? `<span class="tag in">متصل حالياً</span>${u.isSelf ? "" : ` <button class="btn-sm danger" data-rowact="kick" data-id="${esc(u.username)}" title="فصل المستخدم">فصل</button>`}`
       : `<span class="tag">غير متصل</span>`;
-    return `<tr class="${del ? "row-deleted" : ""}"><td>${esc(u.id)}</td><td>${esc(u.username)}</td><td>${esc(u.fullName)}</td><td>${esc(u.role)}</td><td>${esc(whNames)}</td><td>${statusBadge(u.status || "فعال")}</td><td>${statusHtml}</td>${actionsHtml(u.id, del ? { restore: true } : { edit: true, del: true })}</tr>`;
-  }, 8);
+    return `<tr class="${del ? "row-deleted" : ""}"><td class="col-m">${seq}</td><td>${esc(u.id)}</td><td>${esc(u.username)}</td><td>${esc(u.fullName)}</td><td>${esc(u.role)}</td><td>${esc(whNames)}</td><td>${statusBadge(u.status || "فعال")}</td><td>${statusHtml}</td>${actionsHtml(u.id, del ? { restore: true } : { edit: true, del: true })}</tr>`;
+  }, 9);
 }
 async function loadUsers() {
   const j = await call("listUsers", {}); if (!j.ok) return toast(j.message, false);
@@ -1530,10 +1641,10 @@ async function restoreUserRow(id) {
   const j = await call("restoreUser", { id }); toast(j.message, j.ok);
   if (j.ok) await loadUsers();
 }
-$("btnUserExp").addEventListener("click", () => exportXls("المستخدمون", ["المعرف", "اسم المستخدم", "الاسم الكامل", "الصلاحية", "المستودعات", "حالة الحساب", "حالة الاتصال"], S.users.map(u => [u.id, u.username, u.fullName, u.role, u.role === "مدير" ? "الكل" : u.warehouses.join("، "), u.status || "فعال", u.online ? "متصل حالياً" : "غير متصل"])));
+$("btnUserExp").addEventListener("click", () => exportXls("المستخدمون", ["م", "المعرف", "اسم المستخدم", "الاسم الكامل", "الصلاحية", "المستودعات", "حالة الحساب", "حالة الاتصال"], S.users.map((u, idx) => [String(idx + 1), u.id, u.username, u.fullName, u.role, u.role === "مدير" ? "الكل" : u.warehouses.join("، "), u.status || "فعال", u.online ? "متصل حالياً" : "غير متصل"])));
 $("btnUserPrint").addEventListener("click", () => window.print());
 
-/* ========== سجل العمليات ========== */
+/* ========== سجل العمليات (مع زر استعادة للحركات المحذوفة للآدمن) ========== */
 function filteredLogRows() {
   let rows = S.editLog;
   if (S.currentWh !== "ALL") {
@@ -1544,9 +1655,32 @@ function filteredLogRows() {
   if (q) rows = rows.filter(r => r.join(" ").toLowerCase().includes(q));
   return rows;
 }
+function isLogMoveStillDeleted(whName, movId) {
+  const wh = S.whs.find(w => w.name === whName);
+  if (!wh) return null;
+  if (S.currentWh === "ALL") {
+    const found = S.data.ops.find(o => String(o[0]) === String(movId) && String(o[16]) === String(wh.id));
+    return found ? (isDeletedStatus(found[10]) ? wh.id : null) : wh.id;
+  }
+  if (String(S.currentWh) === String(wh.id)) {
+    const found = S.data.ops.find(o => String(o[0]) === String(movId));
+    return found ? (isDeletedStatus(found[10]) ? wh.id : null) : wh.id;
+  }
+  return wh.id;
+}
 function paintLog() {
-  $("logHead").innerHTML = "<th>الوقت</th><th>المستخدم</th><th>المستودع</th><th>الجدول</th><th>العملية</th><th>رقم السجل</th><th>التفاصيل</th>";
-  paint("log", filteredLogRows(), r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td>${esc(r[5])}</td><td>${esc(r[6])}</td></tr>`, 7);
+  const isAdmin = S.user && S.user.isAdmin;
+  $("logHead").innerHTML = `<th class="col-m">م</th><th>الوقت</th><th>المستخدم</th><th>المستودع</th><th>الجدول</th><th>العملية</th><th>رقم السجل</th><th>التفاصيل</th>${isAdmin ? "<th>الإجراءات</th>" : ""}`;
+  paint("log", filteredLogRows(), (r, seq) => {
+    let actTd = isAdmin ? '<td class="actions"></td>' : "";
+    if (isAdmin && r[3] === "الحركات" && r[4] === "حذف") {
+      const whId = isLogMoveStillDeleted(r[2], r[5]);
+      if (whId) {
+        actTd = `<td class="actions"><button class="btn-icon restore" data-rowact="restoreLogMove" data-id="${esc(r[5])}" data-sub="${esc(whId)}" title="استعادة الحركة">↺</button></td>`;
+      }
+    }
+    return `<tr><td class="col-m">${seq}</td><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td>${esc(r[5])}</td><td>${esc(r[6])}</td>${actTd}</tr>`;
+  }, isAdmin ? 9 : 8);
 }
 async function loadLog() {
   const j = await call("getLog", { limit: 1000 }); if (!j.ok) return toast(j.message, false);
@@ -1555,24 +1689,32 @@ async function loadLog() {
 }
 $("logSearch").addEventListener("input", debounce(() => { if (S.pg.log) S.pg.log.page = 1; paintLog(); }, 120));
 $("btnLogClear").addEventListener("click", () => { $("logSearch").value = ""; if (S.pg.log) S.pg.log.page = 1; paintLog(); });
-$("btnLogExp").addEventListener("click", () => exportXls("سجل_العمليات", ["الوقت", "المستخدم", "المستودع", "الجدول", "العملية", "رقم السجل", "التفاصيل"], filteredLogRows()));
+$("btnLogExp").addEventListener("click", () => exportXls("سجل_العمليات", ["م", "الوقت", "المستخدم", "المستودع", "الجدول", "العملية", "رقم السجل", "التفاصيل"], filteredLogRows().map((r, idx) => [String(idx + 1), ...r])));
 $("btnLogPrint").addEventListener("click", () => window.print());
 
-/* ========== التدوير (سنة مفتوحة) ========== */
+/* ========== التدوير (شهر التحويل + سنة التحويل) ========== */
+const AR_MONTHS = ["كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"];
 function paintRoll() {
   $("rollWhName").textContent = S.currentWh === "ALL" ? "— (اختر مستودعاً محدداً)" : ($("whSel").selectedOptions[0] || {}).text || "";
+  const mSel = $("rollMonth");
+  if (mSel && !mSel.dataset.init) {
+    mSel.selectedIndex = new Date().getMonth();
+    mSel.dataset.init = "1";
+  }
   const inp = $("rollYear");
   if (inp && !inp.value) inp.value = String(new Date().getFullYear());
 }
 $("btnRoll").addEventListener("click", async () => {
   if (S.currentWh === "ALL") return toast("اختر مستودعاً محدداً للتدوير.", false);
   const whName = ($("whSel").selectedOptions[0] || {}).text || "";
+  const month = $("rollMonth").value;
   const year = String($("rollYear").value || "").trim();
-  if (!/^\d{4}$/.test(year)) return toast("أدخل سنة تدوير صحيحة من 4 أرقام (مثلاً 2026).", false);
-  if (!(await confirm_("سيتم ترحيل رصيد المستودع «" + whName + "» لسنة " + year + " ووسم الحركات الفعالة بـ «مُدوّر " + year + "». متابعة؟", "تأكيد التدوير"))) return;
+  if (!month) return toast("اختر شهر التحويل.", false);
+  if (!/^\d{4}$/.test(year)) return toast("أدخل سنة تحويل صحيحة من 4 أرقام (مثلاً 2026).", false);
+  if (!(await confirm_(`سيتم ترحيل رصيد المستودع «${whName}» لشهر ${month} سنة ${year} ووسم الحركات الفعالة بـ «مُدوّر ${month} ${year}». متابعة؟`, "تأكيد التدوير"))) return;
   const btn = $("btnRoll"); btn.disabled = true;
   try {
-    const j = await call("rollover", { whId: S.currentWh, year });
+    const j = await call("rollover", { whId: S.currentWh, month, year });
     toast(j.message, j.ok);
     if (j.ok) await loadSnapshot();
   } finally { btn.disabled = false; }
@@ -1580,8 +1722,8 @@ $("btnRoll").addEventListener("click", async () => {
 
 /* ========== النسخ الاحتياطي (Drive + ZIP للشيتات محلياً) ========== */
 function paintBackups() {
-  $("backupHead").innerHTML = "<th>الرقم</th><th>التاريخ والوقت</th><th>المنفذ</th><th>عدد الملفات</th><th>اسم المجلد</th><th>النوع</th><th>الرابط</th>";
-  paint("backup", S.backups, r => `<tr><td class="num">${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td class="num">${esc(r[3])}</td><td>${esc(r[4])}</td><td><span class="tag">${esc(r[6] || "يدوي")}</span></td><td>${r[5] ? `<a href="${esc(r[5])}" target="_blank" rel="noopener">فتح في Drive</a>` : "-"}</td></tr>`, 7);
+  $("backupHead").innerHTML = `<th class="col-m">م</th><th>الرقم</th><th>التاريخ والوقت</th><th>المنفذ</th><th>عدد الملفات</th><th>اسم المجلد</th><th>النوع</th><th>الرابط</th>`;
+  paint("backup", S.backups, (r, seq) => `<tr><td class="col-m">${seq}</td><td class="num">${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td class="num">${esc(r[3])}</td><td>${esc(r[4])}</td><td><span class="tag">${esc(r[6] || "يدوي")}</span></td><td>${/^https:\/\/(drive|docs)\.google\.com\//.test(r[5] || "") ? `<a href="${esc(r[5])}" target="_blank" rel="noopener noreferrer">فتح في Drive</a>` : "-"}</td></tr>`, 8);
   const autoBtn = $("btnBackupAuto");
   if (autoBtn) {
     autoBtn.textContent = S.autoBackup ? "⏸ إيقاف النسخ الاحتياطي التلقائي اليومي" : "⏰ تفعيل النسخ الاحتياطي التلقائي اليومي";
@@ -1618,7 +1760,7 @@ $("btnBackupZip").addEventListener("click", async () => {
     const blob = new Blob([bytes], { type: "application/zip" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = j.filename || ("WMS_Sheets_Backup_" + new Date().toISOString().slice(0, 10) + ".zip");
+    a.download = j.filename || ("WMS_Sheets_Backup_" + localDate() + ".zip");
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1500);
     toast(`تم تنزيل ملف النسخة الاحتياطية (${j.count} ملفات) بصيغة ZIP بنجاح.`, true);
@@ -1712,8 +1854,9 @@ function exportXls(name, head, rows) {
     const cells = arr.map((v, cIdx) => {
       const ref = colLetter(cIdx) + rNum;
       let s = String(v == null ? "" : v);
-      if (!isHead && /^[=+\-@]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s;
-      const isNum = !isHead && /^-?\d+(\.\d+)?$/.test(s);
+      /* رقم حقيقي فقط إن لم يبدأ بأصفار ولم يتجاوز 15 خانة؛ وإلا يبقى نصاً (أرقام البطاقات/المستندات/الفواتير) */
+      const isNum = !isHead && /^-?(0|[1-9]\d{0,14})(\.\d{1,6})?$/.test(s);
+      if (!isHead && !isNum && s.length > 1 && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
       if (isNum) return `<c r="${ref}" s="1"><v>${s}</v></c>`;
       return `<c r="${ref}" s="${isHead ? 2 : 1}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(s)}</t></is></c>`;
     }).join("");
@@ -1737,7 +1880,7 @@ function exportXls(name, head, rows) {
   ]);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = name + "_" + new Date().toISOString().slice(0, 10) + ".xlsx";
+  a.download = name + "_" + localDate() + ".xlsx";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1500);
 }
