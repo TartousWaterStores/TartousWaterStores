@@ -1,13 +1,10 @@
-var CACHE_NAME = "tartous-wms-v17";
+var CACHE_NAME = "tartous-wms-v12";
 var ASSETS_TO_CACHE = ["./", "./index.html", "./app.js", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 var NETWORK_FIRST = ["/", "/index.html", "/app.js", "/manifest.json"];
 
 self.addEventListener("install", function (e) {
   self.skipWaiting();
-  /* إضافة كل ملف على حدة: غياب ملف واحد (مثل الأيقونات) لا يُفشل تثبيت العامل بالكامل */
-  e.waitUntil(caches.open(CACHE_NAME).then(function (c) {
-    return Promise.all(ASSETS_TO_CACHE.map(function (a) { return c.add(a).catch(function () {}); }));
-  }));
+  e.waitUntil(caches.open(CACHE_NAME).then(function (c) { return c.addAll(ASSETS_TO_CACHE); }));
 });
 
 self.addEventListener("activate", function (e) {
@@ -17,21 +14,16 @@ self.addEventListener("activate", function (e) {
 });
 
 self.addEventListener("fetch", function (e) {
+  if (e.request.method !== "GET") return;
   var url = new URL(e.request.url);
-
-  /* طلبات الخادم (Apps Script) لا تُخزَّن أبداً */
-  if (url.hostname.indexOf("script.google.com") !== -1 || url.hostname.indexOf("script.googleusercontent.com") !== -1) {
-    e.respondWith(fetch(e.request));
-    return;
-  }
-
-  if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin) return;
 
   var isAppShell = NETWORK_FIRST.some(function (p) { return url.pathname.endsWith(p); });
   if (isAppShell) {
     e.respondWith(
       fetch(e.request).then(function (r) {
-        if (r && r.ok) { var copy = r.clone(); caches.open(CACHE_NAME).then(function (c) { c.put(e.request, copy); }); }
+        var copy = r.clone();
+        caches.open(CACHE_NAME).then(function (c) { c.put(e.request, copy); });
         return r;
       }).catch(function () { return caches.match(e.request); })
     );
@@ -40,10 +32,7 @@ self.addEventListener("fetch", function (e) {
 
   e.respondWith(caches.open(CACHE_NAME).then(function (c) {
     return c.match(e.request).then(function (hit) {
-      return hit || fetch(e.request).then(function (r) {
-        if (r && r.ok) c.put(e.request, r.clone());   /* لا نخزّن ردود الخطأ (404...) */
-        return r;
-      });
+      return hit || fetch(e.request).then(function (r) { c.put(e.request, r.clone()); return r; });
     });
   }));
 });
