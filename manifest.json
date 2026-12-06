@@ -1,11 +1,11 @@
 {
-  "name": "نظام إدارة مستودعات شركة مياه طرطوس",
-  "short_name": "مستودعات مياه طرطوس",
+  "name": "نظام إدارة المستودعات - شركة مياه طرطوس",
+  "short_name": "المستودعات",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#eef2f6",
-  "theme_color": "#1d5fa7",
+  "background_color": "#f0f7fb",
+  "theme_color": "#0284c7",
   "dir": "rtl",
   "lang": "ar",
   "icons": [
