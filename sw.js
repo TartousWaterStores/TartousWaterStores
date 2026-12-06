@@ -1,4 +1,4 @@
-var CACHE_NAME = "tartous-wms-v18";
+var CACHE_NAME = "tartous-wms-v19";
 var ASSETS_TO_CACHE = ["./", "./index.html", "./app.js", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 var NETWORK_FIRST = ["/", "/index.html", "/app.js", "/manifest.json"];
 
