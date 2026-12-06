@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
 <title>نظام إدارة المستودعات - شركة مياه طرطوس</title>
 <link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#0284c7">
@@ -31,6 +32,8 @@ button.danger{background:var(--danger);border-color:var(--danger)}
 button.danger:hover:not(:disabled){background:#b91c1c;border-color:#b91c1c}
 button.restore{background:#059669;border-color:#059669;color:#fff}
 button.restore:hover:not(:disabled){background:#047857;border-color:#047857}
+.btn-link{background:transparent;border:0;color:var(--pri-d);padding:2px 4px;font-weight:600;text-decoration:underline;text-underline-offset:3px;border-radius:4px}
+.btn-link:hover{background:var(--pri-l);color:var(--pri-d)}
 .btn-icon{width:32px;height:32px;padding:0;border-radius:7px;font-size:14px;background:#fff;color:var(--pri);border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center}
 .btn-icon:hover:not(:disabled){background:var(--pri-l);border-color:#7dd3fc}
 .btn-icon.danger{background:#fff;color:var(--danger)}
@@ -59,7 +62,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--pri);box
 .login-card button[type="submit"]{width:100%;padding:13px;font-size:15px;margin-top:8px;font-weight:600}
 .err{color:var(--danger);min-height:20px;margin-top:12px;font-size:13px;line-height:1.5}
 
-/* Sticky Top Chrome (Topbar + Tabs + Active Warehouse) */
+/* Sticky Top Chrome */
 .sticky-chrome{position:sticky;top:0;z-index:60;box-shadow:0 2px 10px rgba(15,23,42,.08)}
 .topbar{background:linear-gradient(135deg,#0369a1,#0ea5e9);color:#fff;padding:10px 20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
 .topbar .brand{display:flex;flex-direction:column;gap:1px}
@@ -71,7 +74,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--pri);box
 .topbar .user-area button{background:rgba(255,255,255,.16);border-color:transparent;color:#fff;padding:6px 14px}
 .topbar .user-area button:hover{background:rgba(255,255,255,.28)}
 
-/* Nav + Warehouse Picker on same sticky bar */
+/* Nav + Warehouse Picker */
 .topnav{background:#fff;border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:4px;overflow:visible;flex-wrap:wrap}
 .nav-group{position:relative;flex-shrink:0}
 .nav-btn{background:transparent;border:0;color:var(--mut);padding:12px 15px;font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;white-space:nowrap;border-bottom:3px solid transparent;border-radius:8px 8px 0 0;transition:background .15s,color .15s}
@@ -164,7 +167,8 @@ td.actions .btn-icon{margin:0 2px}
 /* Modals */
 .overlay{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:100;animation:fadeIn .15s}
 .overlay.confirm-overlay{z-index:160;background:rgba(15,23,42,.62)}
-.modal{background:#fff;border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.3);max-width:580px;width:100%;max-height:90vh;display:flex;flex-direction:column;overflow:visible}
+.modal{background:#fff;border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.3);max-width:640px;width:100%;max-height:90vh;display:flex;flex-direction:column;overflow:visible}
+.modal.wide{max-width:960px}
 .modal.confirm{max-width:400px}
 .modal-head{padding:15px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
 .modal-head h3{margin:0;font-size:16px;color:var(--pri-d)}
@@ -220,10 +224,10 @@ td.actions .btn-icon{margin:0 2px}
   .card{padding:12px;border-radius:12px}
   .form-row{padding:10px;gap:8px}
   .form-row .f,.form-row button{flex:1 1 100%}
-  input:not([type="checkbox"]),select,button{min-height:42px}
+  input:not([type="checkbox"]),select,button:not(.btn-link){min-height:42px}
   .btn-sm{min-height:34px}
   .btn-icon{min-height:34px;width:34px;height:34px}
-  .modal{max-width:100%;max-height:90vh;border-radius:14px}
+  .modal,.modal.wide{max-width:100%;max-height:90vh;border-radius:14px}
   .form-grid{grid-template-columns:1fr}
   .toolbar{padding:8px;gap:6px}
   .toolbar input[type=search],.toolbar select,.toolbar input[type=date],.ms-filter{max-width:100%;flex:1 1 100%}
@@ -231,19 +235,22 @@ td.actions .btn-icon{margin:0 2px}
   .page-footer{font-size:11px;padding:8px 10px;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
 }
 
-/* Print */
+/* Print — A4 عمودي وأفقي، الجدول وعنوانه فقط، بدون رابط المتصفح أو المجاميع */
 @media print{
-  .sticky-chrome,.topbar,.topnav,.toolbar,.wh-picker,.pager,.page-footer,.btn-icon,td.actions,.overlay,#toast,#bar,.noprint,.pending-bar,.page-title{display:none!important}
-  body{background:#fff;padding:12mm;margin:0}
+  .sticky-chrome,.topbar,.topnav,.toolbar,.wh-picker,.pager,.page-footer,.btn-icon,td.actions,.overlay,#toast,#bar,.noprint,.pending-bar,.page-title,.sum,.count-bar,.hint{display:none!important}
+  body{background:#fff;padding:8mm;margin:0}
   .card{box-shadow:none;border:0;padding:0;margin:0;border-radius:0}
   main{padding:0;max-width:none}
-  .report-header{border-bottom:2px solid #0284c7;background:#fff}
+  .report-header{border-bottom:2px solid #0284c7;background:#fff;padding:4px 0 8px;margin-bottom:8px}
+  .tbl-wrap{overflow:visible!important;border:0!important;margin-top:4px}
+  table{width:100%!important;table-layout:auto!important;font-size:9.5px!important}
+  th,td{white-space:normal!important;word-break:break-word!important;padding:4px 5px!important;font-size:9.5px!important}
   th{background:#f1f5f9!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  th.col-m,td.col-m{background:#e2e8f0!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  td,th{padding:6px 8px;font-size:11px}
+  th.col-m,td.col-m{background:#e2e8f0!important;-webkit-print-color-adjust:exact;print-color-adjust:exact;width:28px!important;min-width:28px!important}
+  .btn-link{text-decoration:none!important;color:inherit!important;padding:0!important}
   thead{display:table-header-group}
   tr{page-break-inside:avoid}
-  @page{margin:0;size:auto}
+  @page{size:A4;margin:0}
 }
 </style>
 </head>
@@ -307,6 +314,7 @@ td.actions .btn-icon{margin:0 2px}
           <button data-nav="reports">تقرير الحركات</button>
           <button data-nav="avail">المواد المتوفرة</button>
           <button data-nav="unavail">المواد غير المتوفرة</button>
+          <button data-nav="stagnant">المواد الراكدة</button>
           <button data-nav="log" data-admin>سجل العمليات</button>
         </div>
       </div>
@@ -314,7 +322,6 @@ td.actions .btn-icon{margin:0 2px}
         <button class="nav-btn" data-navsub="settings" data-admin>الإعدادات <span class="arrow">▾</span></button>
         <div class="nav-submenu">
           <button data-nav="users" data-admin>المستخدمون</button>
-          <button data-nav="deletedMovs" data-admin>الحركات المحذوفة</button>
           <button data-nav="backup" data-admin>النسخ الاحتياطي</button>
         </div>
       </div>
@@ -356,24 +363,18 @@ td.actions .btn-icon{margin:0 2px}
       <div class="pager" id="movsPager"></div>
     </section>
 
-    <!-- الحركات المحذوفة (للآدمن فقط) -->
-    <section class="card sec" id="sec-deletedMovs" hidden>
-      <div class="count-bar" id="deletedMovsCount"></div>
-      <div class="toolbar noprint">
-        <input type="search" id="delMovSearch" name="delmov_filter_q" autocomplete="off" placeholder="بحث برقم الحركة أو الاسم…">
-        <button class="sub btn-clear" id="btnDelMovClear">✕ إلغاء التصفيات</button>
-      </div>
-      <div class="tbl-wrap"><table><thead><tr id="deletedMovsHead"></tr></thead><tbody id="deletedMovsBody"></tbody></table></div>
-      <div class="pager" id="deletedMovsPager"></div>
-    </section>
-
-    <!-- التدوير -->
+    <!-- التدوير (شهر التحويل + سنة التحويل) -->
     <section class="card sec" id="sec-roll" hidden>
       <h3>تدوير الرصيد</h3>
-      <p>يرحّل الرصيد الحالي ليصبح «رصيد أول المدة»، ويوسم الحركات الفعالة بـ «مُدوّر + سنة التدوير» دون حذف أي سجل.</p>
+      <p>يرحّل الرصيد الحالي ليصبح «رصيد أول المدة»، ويوسم الحركات الفعالة بـ «مُدوّر + شهر التحويل + سنة التحويل» دون حذف أي سجل.</p>
       <p>المستودع المحدد: <b id="rollWhName"></b></p>
-      <div class="form-row" style="max-width:440px">
-        <div class="f" style="flex:1">سنة التدوير<input id="rollYear" type="number" min="1900" max="2999" step="1" placeholder="مثلاً 2026"></div>
+      <div class="form-row" style="max-width:560px">
+        <div class="f" style="flex:1">شهر التحويل<select id="rollMonth">
+          <option>كانون الثاني</option><option>شباط</option><option>آذار</option><option>نيسان</option>
+          <option>أيار</option><option>حزيران</option><option>تموز</option><option>آب</option>
+          <option>أيلول</option><option>تشرين الأول</option><option>تشرين الثاني</option><option>كانون الأول</option>
+        </select></div>
+        <div class="f" style="flex:1">سنة التحويل<input id="rollYear" type="number" min="1900" max="2999" step="1" placeholder="مثلاً 2026"></div>
         <button class="danger" id="btnRoll">تنفيذ التدوير</button>
       </div>
     </section>
@@ -397,7 +398,7 @@ td.actions .btn-icon{margin:0 2px}
     <section class="card sec" id="sec-items" hidden>
       <div class="count-bar" id="itemsCount"></div>
       <div class="toolbar noprint">
-        <input type="search" id="itemSearch" name="item_filter_q" autocomplete="off" placeholder="بحث بالرقم أو الاسم…">
+        <input type="search" id="itemSearch" name="item_filter_q" autocomplete="off" placeholder="بحث برقم البطاقة أو الاسم…">
         <div id="itemFilterCatWrap" class="ms-wrap ms-filter"></div>
         <div id="itemStatusWrap" class="ms-wrap ms-filter"></div>
         <button class="sub btn-clear" id="btnItemClear">✕ إلغاء التصفيات</button>
@@ -405,7 +406,7 @@ td.actions .btn-icon{margin:0 2px}
         <button class="sub" id="btnItemPrint">🖨 طباعة</button>
         <button class="sub" id="btnItemExp">📊 تصدير Excel</button>
       </div>
-      <div class="hint">المواد تُضاف من قِبل المدير. رصيد أول المدة يُحدَّد لمرة واحدة لكل مستودع (زر ⚖)، وبعدها يكون ثابتاً لا يعدَّل إلا من قِبل مدير النظام أو عبر التدوير.</div>
+      <div class="hint">المواد تُضاف من قِبل المدير برقم بطاقة يدوي. اضغط على اسم المادة لعرض حركاتها، وعلى الرصيد الحالي في وضع «الكل» لعرض توزيع الكميات على المستودعات.</div>
       <div class="tbl-wrap"><table><thead><tr id="itemsHead"></tr></thead><tbody id="itemsBody"></tbody></table></div>
       <div class="pager" id="itemsPager"></div>
     </section>
@@ -487,7 +488,7 @@ td.actions .btn-icon{margin:0 2px}
         <div class="rh-title">تقرير المواد المتوفرة</div>
       </div>
       <div class="toolbar noprint">
-        <input type="search" id="availSearch" name="avail_filter_q" autocomplete="off" placeholder="بحث بالرقم أو الاسم…">
+        <input type="search" id="availSearch" name="avail_filter_q" autocomplete="off" placeholder="بحث برقم البطاقة أو الاسم…">
         <div id="availFilterCatWrap" class="ms-wrap ms-filter"></div>
         <button class="sub btn-clear" id="btnAvailClear">✕ إلغاء التصفيات</button>
         <button class="sub" id="btnAvailPrint">🖨 طباعة</button>
@@ -505,7 +506,7 @@ td.actions .btn-icon{margin:0 2px}
         <div class="rh-title">تقرير المواد غير المتوفرة</div>
       </div>
       <div class="toolbar noprint">
-        <input type="search" id="unavailSearch" name="unavail_filter_q" autocomplete="off" placeholder="بحث بالرقم أو الاسم…">
+        <input type="search" id="unavailSearch" name="unavail_filter_q" autocomplete="off" placeholder="بحث برقم البطاقة أو الاسم…">
         <div id="unavailFilterCatWrap" class="ms-wrap ms-filter"></div>
         <button class="sub btn-clear" id="btnUnavailClear">✕ إلغاء التصفيات</button>
         <button class="sub" id="btnUnavailPrint">🖨 طباعة</button>
@@ -514,6 +515,27 @@ td.actions .btn-icon{margin:0 2px}
       <div class="sum" id="unavailSum"></div>
       <div class="tbl-wrap"><table><thead><tr id="unavailHead"></tr></thead><tbody id="unavailBody"></tbody></table></div>
       <div class="pager" id="unavailPager"></div>
+    </section>
+
+    <!-- تقرير المواد الراكدة -->
+    <section class="card sec" id="sec-stagnant" hidden>
+      <div class="report-header">
+        <div class="rh-org">نظام المستودعات - شركة مياه طرطوس</div>
+        <div class="rh-title">تقرير المواد الراكدة</div>
+      </div>
+      <div class="toolbar noprint">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mut);font-weight:500">لم تتحرك منذ تاريخ:
+          <input type="date" id="stagDate" title="لم تتحرك منذ تاريخ">
+        </label>
+        <input type="search" id="stagSearch" name="stag_filter_q" autocomplete="off" placeholder="بحث برقم البطاقة أو الاسم…">
+        <div id="stagFilterCatWrap" class="ms-wrap ms-filter"></div>
+        <button class="sub btn-clear" id="btnStagClear">✕ إلغاء التصفيات</button>
+        <button class="sub" id="btnStagPrint">🖨 طباعة</button>
+        <button class="sub" id="btnStagExp">📊 تصدير Excel</button>
+      </div>
+      <div class="sum" id="stagSum"></div>
+      <div class="tbl-wrap"><table><thead><tr id="stagnantHead"></tr></thead><tbody id="stagnantBody"></tbody></table></div>
+      <div class="pager" id="stagnantPager"></div>
     </section>
 
     <!-- المستخدمون -->
@@ -533,7 +555,10 @@ td.actions .btn-icon{margin:0 2px}
 
     <!-- سجل العمليات -->
     <section class="card sec" id="sec-log" hidden>
-      <h3>سجل العمليات (آخر 1000 عملية)</h3>
+      <div class="report-header">
+        <div class="rh-org">نظام المستودعات - شركة مياه طرطوس</div>
+        <div class="rh-title">سجل العمليات (آخر 1000 عملية)</div>
+      </div>
       <div class="toolbar noprint">
         <input type="search" id="logSearch" name="log_filter_q" autocomplete="off" placeholder="بحث بالرقم أو الاسم…">
         <button class="sub btn-clear" id="btnLogClear">✕ إلغاء التصفيات</button>
@@ -565,7 +590,7 @@ td.actions .btn-icon{margin:0 2px}
 
 <!-- Generic modal -->
 <div id="modalOverlay" class="overlay" hidden>
-  <div class="modal">
+  <div class="modal" id="modalBox">
     <div class="modal-head">
       <h3 id="mdTitle"></h3>
       <button id="mdClose" class="btn-close">×</button>
