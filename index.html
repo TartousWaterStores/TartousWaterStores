@@ -94,7 +94,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--pri);box
 
 /* Main */
 main{max-width:1400px;margin:0 auto;padding:18px 16px}
-.page-title{font-size:18px;color:var(--pri-d);margin:0 0 14px;font-weight:700;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+.active-page-bar{background:#f8fafc;border-bottom:1px solid var(--border);padding:7px 20px;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:var(--pri-d)}
+.active-page-dot{width:8px;height:8px;border-radius:50%;background:var(--pri);flex-shrink:0}
 .card{background:var(--card);border-radius:14px;box-shadow:0 1px 4px rgba(15,23,42,.05);border:1px solid var(--border);padding:16px;margin-bottom:14px}
 .card h3{margin:0 0 12px;font-size:15px;color:var(--pri-d)}
 .form-row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding:14px;background:#f8fafc;border-radius:10px;margin-bottom:10px;border:1px solid var(--border)}
@@ -220,7 +221,7 @@ td.actions .btn-icon{margin:0 2px}
   .wh-picker{grid-column:1/-1;width:100%;justify-content:space-between;margin:4px 0 2px}
   .wh-picker select{flex:1;min-width:0}
   main{padding:10px}
-  .page-title{font-size:16px;margin-bottom:10px}
+  .active-page-bar{padding:6px 12px;font-size:14px}
   .card{padding:12px;border-radius:12px}
   .form-row{padding:10px;gap:8px}
   .form-row .f,.form-row button{flex:1 1 100%}
@@ -313,12 +314,13 @@ td.actions .btn-icon{margin:0 2px}
         <select id="whSel"></select>
       </div>
     </nav>
+    <div class="active-page-bar">
+      <span class="active-page-dot"></span>
+      <span id="secTitle">جدول الحركات</span>
+    </div>
   </div>
 
   <main>
-    <div class="page-title">
-      <span id="secTitle">جدول الحركات</span>
-    </div>
 
     <div class="pending-bar" id="pendingBanner" hidden>
       <span>⏳ توجد <b id="pendingCount">0</b> حركات محفوظة محلياً بانتظار المزامنة عند توفر الإنترنت.</span>
