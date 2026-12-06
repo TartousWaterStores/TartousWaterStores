@@ -1,10 +1,13 @@
-var CACHE_NAME = "tartous-wms-v15";
+var CACHE_NAME = "tartous-wms-v17";
 var ASSETS_TO_CACHE = ["./", "./index.html", "./app.js", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 var NETWORK_FIRST = ["/", "/index.html", "/app.js", "/manifest.json"];
 
 self.addEventListener("install", function (e) {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE_NAME).then(function (c) { return c.addAll(ASSETS_TO_CACHE); }));
+  /* إضافة كل ملف على حدة: غياب ملف واحد (مثل الأيقونات) لا يُفشل تثبيت العامل بالكامل */
+  e.waitUntil(caches.open(CACHE_NAME).then(function (c) {
+    return Promise.all(ASSETS_TO_CACHE.map(function (a) { return c.add(a).catch(function () {}); }));
+  }));
 });
 
 self.addEventListener("activate", function (e) {
@@ -16,6 +19,7 @@ self.addEventListener("activate", function (e) {
 self.addEventListener("fetch", function (e) {
   var url = new URL(e.request.url);
 
+  /* طلبات الخادم (Apps Script) لا تُخزَّن أبداً */
   if (url.hostname.indexOf("script.google.com") !== -1 || url.hostname.indexOf("script.googleusercontent.com") !== -1) {
     e.respondWith(fetch(e.request));
     return;
@@ -27,8 +31,7 @@ self.addEventListener("fetch", function (e) {
   if (isAppShell) {
     e.respondWith(
       fetch(e.request).then(function (r) {
-        var copy = r.clone();
-        caches.open(CACHE_NAME).then(function (c) { c.put(e.request, copy); });
+        if (r && r.ok) { var copy = r.clone(); caches.open(CACHE_NAME).then(function (c) { c.put(e.request, copy); }); }
         return r;
       }).catch(function () { return caches.match(e.request); })
     );
@@ -37,7 +40,10 @@ self.addEventListener("fetch", function (e) {
 
   e.respondWith(caches.open(CACHE_NAME).then(function (c) {
     return c.match(e.request).then(function (hit) {
-      return hit || fetch(e.request).then(function (r) { c.put(e.request, r.clone()); return r; });
+      return hit || fetch(e.request).then(function (r) {
+        if (r && r.ok) c.put(e.request, r.clone());   /* لا نخزّن ردود الخطأ (404...) */
+        return r;
+      });
     });
   }));
 });
