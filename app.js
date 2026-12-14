@@ -1,7 +1,7 @@
 "use strict";
 /* حماية من التضمين داخل إطار (Clickjacking): CSP عبر meta لا يدعم frame-ancestors */
 if (window.top !== window.self) { document.documentElement.innerHTML = ""; throw new Error("framed"); }
-const API = "https://script.google.com/macros/s/AKfycbwovQTsJYwAO_Mtwv0V9FXdP9INWJfBM9rv0s22qXtrG233vyxyP3aOXEf9VBYHACZZIA/exec";
+const API = "https://script.google.com/macros/s/AKfycbwv4raKFUdi46lZ9CQhAzJyEXdr2-N2-XBXg5j2u_geKMqqsBFAFZYrVPFBp66w11snhg/exec;
 const PAGE = 50, IDLE_MS = 15 * 60 * 1000, PENDING_KEY = "wms_pending_ops";
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -95,10 +95,11 @@ function initMultiFilter(wrapId, defaultLabel, options, onChange) {
   const wrap = $(wrapId);
   if (!wrap) return;
   const prevSel = MF_INSTANCES[wrapId] ? new Set(MF_INSTANCES[wrapId].getValues()) : new Set();
+  const normAr = s => String(s || "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
   const optsHtml = options.map(o => {
     const val = typeof o === "string" ? o : o.value;
     const lbl = typeof o === "string" ? o : o.label;
-    return `<label class="ms-item" data-lbl="${esc(lbl.toLowerCase())}"><input type="checkbox" value="${esc(val)}" ${prevSel.has(val) ? "checked" : ""}><span>${esc(lbl)}</span></label>`;
+    return `<label class="ms-item" data-lbl="${esc(normAr(lbl))}"><input type="checkbox" value="${esc(val)}" ${prevSel.has(val) ? "checked" : ""}><span>${esc(lbl)}</span></label>`;
   }).join("");
 
   wrap.innerHTML = `<button type="button" class="ms-btn"></button><div class="ms-menu"><input type="search" class="ms-search" autocomplete="off" placeholder="بحث ضمن القائمة…"><div class="ms-list">${optsHtml || '<div class="hint" style="padding:6px">لا توجد خيارات</div>'}</div></div>`;
@@ -129,7 +130,7 @@ function initMultiFilter(wrapId, defaultLabel, options, onChange) {
   };
 
   searchEl.addEventListener("input", () => {
-    const q = searchEl.value.trim().toLowerCase();
+    const q = normAr(searchEl.value.trim());
     listEl.querySelectorAll(".ms-item").forEach(it => {
       it.hidden = q ? !it.dataset.lbl.includes(q) : false;
     });
@@ -195,7 +196,8 @@ function applyLightMoveResult(action, j, whId) {
   }
   const isAll = S.currentWh === "ALL";
   if (action === "addMove" && j.op) {
-    const row = isAll ? [...j.op, (S.whs.find(w => String(w.id) === String(whId)) || {}).name || "", whId] : j.op;
+    const nextGlobal = isAll ? String(S.data.ops.reduce((mx, x) => Math.max(mx, Number(x[17] || x[0]) || 0), 0) + 1) : "";
+    const row = isAll ? [...j.op, (S.whs.find(w => String(w.id) === String(whId)) || {}).name || "", whId, nextGlobal] : j.op;
     const exists = S.data.ops.some(x => String(x[0]) === String(j.realSerial) && (!isAll || String(x[16]) === String(whId)));
     if (!exists) {
       S.data.ops.push(row);
@@ -204,7 +206,7 @@ function applyLightMoveResult(action, j, whId) {
   } else if (action === "editMove" && j.op) {
     const idx = S.data.ops.findIndex(x => String(x[0]) === String(j.realSerial) && (!isAll || String(x[16]) === String(whId)));
     if (idx >= 0) {
-      S.data.ops[idx] = isAll ? [...j.op, S.data.ops[idx][15] || "", whId] : j.op;
+      S.data.ops[idx] = isAll ? [...j.op, S.data.ops[idx][15] || "", whId, S.data.ops[idx][17] || ""] : j.op;
     }
     if (j.oldEntity) applyEntityDelta(j.oldEntity, j.oldType, -(Number(j.oldQty) || 0));
     applyEntityDelta(j.op[11], j.op[2], Number(j.op[5]) || 0);
@@ -215,7 +217,7 @@ function applyLightMoveResult(action, j, whId) {
   } else if (action === "restoreMove" && j.op) {
     const idx = S.data.ops.findIndex(x => String(x[0]) === String(j.realSerial) && (!isAll || String(x[16]) === String(whId)));
     if (idx >= 0) {
-      S.data.ops[idx] = isAll ? [...j.op, S.data.ops[idx][15] || "", whId] : j.op;
+      S.data.ops[idx] = isAll ? [...j.op, S.data.ops[idx][15] || "", whId, S.data.ops[idx][17] || ""] : j.op;
     }
     applyEntityDelta(j.op[11], j.op[2], Number(j.op[5]) || 0);
   }
@@ -643,8 +645,14 @@ function draw(key) {
   const sl = p.rows.slice(startIdx, startIdx + PAGE);
   const body = $(key + "Body"); if (!body) return;
   body.innerHTML = sl.length ? sl.map((r, i) => p.rowFn(r, startIdx + i + 1)).join("") : `<tr><td class="empty" colspan="${p.cols}">لا توجد بيانات</td></tr>`;
+  const wrap = body.closest(".tbl-wrap");
+  if (wrap) wrap.scrollTop = 0;
   const pg = $(key + "Pager");
-  if (pg) pg.innerHTML = p.rows.length > PAGE ? `<button class="btn-sm" data-pg="${key}" data-d="-1" ${p.page <= 1 ? "disabled" : ""}>السابقة</button><span>صفحة ${p.page} من ${n} — ${p.rows.length} سجل</span><button class="btn-sm" data-pg="${key}" data-d="1" ${p.page >= n ? "disabled" : ""}>التالية</button>` : "";
+  if (pg) {
+    pg.innerHTML = p.rows.length > 0
+      ? `<button class="btn-sm" data-pg="${key}" data-d="-1" ${p.page <= 1 ? "disabled" : ""}>السابق</button><span>صفحة <b>${p.page}</b> من <b>${n}</b> — إجمالي السجلات: <b>${p.rows.length}</b></span><button class="btn-sm" data-pg="${key}" data-d="1" ${p.page >= n ? "disabled" : ""}>التالي</button>`
+      : "";
+  }
 }
 function sortHeaders(arr, key) {
   return arr.map((c, i) => {
@@ -701,9 +709,10 @@ function filterMovList(sourceRows, scope, excludeDeleted) {
   if (f.dateTo) rows = rows.filter(r => r[1] <= f.dateTo);
   if (f.q) {
     const q = f.q.toLowerCase();
-    rows = rows.filter(r => [r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[12], r[11], r[13], r[14], r[7], r[8], r[10], r[15]].join(" ").toLowerCase().includes(q));
+    rows = rows.filter(r => [r[0], r[17], r[1], r[2], r[3], r[4], r[5], r[6], r[12], r[11], r[13], r[14], r[7], r[8], r[10], r[15]].join(" ").toLowerCase().includes(q));
   }
-  return sortRows(rows, S.sort[scope], MOV_COL_IDX);
+  const colMap = (S.currentWh === "ALL") ? [-1, 17, 1, 2, 3, 4, 5, 6, 12, 11, 13, 14, 7, 8, 9, 10] : MOV_COL_IDX;
+  return sortRows(rows, S.sort[scope], colMap);
 }
 
 function paintMovs() {
@@ -722,7 +731,8 @@ function paintMovs() {
       else if (rolled) actTd = '<td class="actions"></td>';
       else actTd = canWrite ? actionsHtml(r[0], { edit: true, del: true }, rowWh) : '<td class="actions"></td>';
     }
-    return `<tr class="${del ? "row-deleted" : ""}"><td class="col-m">${seq}</td><td class="num"><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td><span class="tag ${r[2] === "إدخال" ? "in" : "out"}">${esc(r[2])}</span></td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td class="num">${esc(r[5])}</td><td>${esc(r[6])}</td><td>${esc(r[12] || "-")}</td><td>${esc(r[11] || "-")}</td><td>${esc(r[13] || "-")}</td><td>${esc(r[14] || "-")}</td><td>${esc(r[7])}</td><td>${esc(r[8])}</td><td>${esc(r[9])}</td><td>${statusBadge(r[10])}</td>${isAll ? `<td>${esc(r[15] || "")}</td>` : ""}${actTd}</tr>`;
+    const dispId = isAll ? (r[17] || r[0]) : r[0];
+    return `<tr class="${del ? "row-deleted" : ""}"><td class="col-m">${seq}</td><td class="num"><b>${esc(dispId)}</b></td><td>${esc(r[1])}</td><td><span class="tag ${r[2] === "إدخال" ? "in" : "out"}">${esc(r[2])}</span></td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td class="num">${esc(r[5])}</td><td>${esc(r[6])}</td><td>${esc(r[12] || "-")}</td><td>${esc(r[11] || "-")}</td><td>${esc(r[13] || "-")}</td><td>${esc(r[14] || "-")}</td><td>${esc(r[7])}</td><td>${esc(r[8])}</td><td>${esc(r[9])}</td><td>${statusBadge(r[10])}</td>${isAll ? `<td>${esc(r[15] || "")}</td>` : ""}${actTd}</tr>`;
   }, cols);
   $("movsNote").textContent = isAll ? "عرض مدمج — اختر مستودعاً محدداً لإضافة حركة جديدة." : (S.data.truncated ? "يُعرض آخر 600 حركة فقط — التصدير من التقارير يشمل الكل." : "");
 }
@@ -1438,7 +1448,7 @@ function paintReports() {
   rows.forEach(r => { const q = Number(r[5]) || 0; if (r[2] === "إدخال") ai += q; else if (r[2] === "إخراج") ao += q; });
   $("rpSum").innerHTML = `عدد الحركات: <b>${rows.length}</b> | إجمالي الإدخال: <b>${ai}</b> | إجمالي الإخراج: <b>${ao}</b>`;
   $("reportsHead").innerHTML = sortHeaders(MOV_COLS, "reports") + (isAll ? "<th>المستودع</th>" : "");
-  paint("reports", rows, (r, seq) => `<tr><td class="col-m">${seq}</td><td class="num"><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td><span class="tag ${r[2] === "إدخال" ? "in" : "out"}">${esc(r[2])}</span></td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td class="num">${esc(r[5])}</td><td>${esc(r[6])}</td><td>${esc(r[12] || "-")}</td><td>${esc(r[11] || "-")}</td><td>${esc(r[13] || "-")}</td><td>${esc(r[14] || "-")}</td><td>${esc(r[7])}</td><td>${esc(r[8])}</td><td>${esc(r[9])}</td><td>${esc(r[10])}</td>${isAll ? `<td>${esc(r[15] || "")}</td>` : ""}</tr>`, isAll ? 17 : 16);
+  paint("reports", rows, (r, seq) => `<tr><td class="col-m">${seq}</td><td class="num"><b>${esc(isAll ? (r[17] || r[0]) : r[0])}</b></td><td>${esc(r[1])}</td><td><span class="tag ${r[2] === "إدخال" ? "in" : "out"}">${esc(r[2])}</span></td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td class="num">${esc(r[5])}</td><td>${esc(r[6])}</td><td>${esc(r[12] || "-")}</td><td>${esc(r[11] || "-")}</td><td>${esc(r[13] || "-")}</td><td>${esc(r[14] || "-")}</td><td>${esc(r[7])}</td><td>${esc(r[8])}</td><td>${esc(r[9])}</td><td>${esc(r[10])}</td>${isAll ? `<td>${esc(r[15] || "")}</td>` : ""}</tr>`, isAll ? 17 : 16);
 }
 const onRepFilter = debounce(() => {
   S.filters.reports.dateFrom = $("rfDateFrom").value;
@@ -1467,7 +1477,7 @@ $("btnRepExp").addEventListener("click", async () => {
   }
   const isAll = S.currentWh === "ALL";
   const rows = filterMovList(source, "reports", true).map((r, idx) => {
-    const rowOut = [String(idx + 1), r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[12] || "", r[11] || "", r[13] || "", r[14] || "", r[7], r[8], r[9], r[10]];
+    const rowOut = [String(idx + 1), isAll ? (r[17] || r[0]) : r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[12] || "", r[11] || "", r[13] || "", r[14] || "", r[7], r[8], r[9], r[10]];
     if (isAll) rowOut.push(r[15] || "");
     return rowOut;
   });
