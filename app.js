@@ -1,7 +1,7 @@
 "use strict";
 /* حماية من التضمين داخل إطار (Clickjacking): CSP عبر meta لا يدعم frame-ancestors */
 if (window.top !== window.self) { document.documentElement.innerHTML = ""; throw new Error("framed"); }
-const API = "https://script.google.com/macros/s/AKfycbwv4raKFUdi46lZ9CQhAzJyEXdr2-N2-XBXg5j2u_geKMqqsBFAFZYrVPFBp66w11snhg/exec;
+const API = "https://script.google.com/macros/s/AKfycbyt8RYi5UxqlJ-tCgy7xN9LoY5VHlUmyF7VP9aIFKGXbtCKX2NC-4raaLSY2aq5bGcPyQ/exec";
 const PAGE = 50, IDLE_MS = 15 * 60 * 1000, PENDING_KEY = "wms_pending_ops";
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
