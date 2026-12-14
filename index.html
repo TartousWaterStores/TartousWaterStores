@@ -123,15 +123,21 @@ main{max-width:1400px;margin:0 auto;padding:18px 16px}
 .ms-search{width:100%;padding:6px 9px;font-size:12.5px;margin-bottom:5px;border:1px solid #cbd5e1;border-radius:6px}
 .ms-list{max-height:185px;overflow-y:auto}
 .ms-item{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;padding:7px 8px;border-radius:7px;cursor:pointer;font-size:13px!important;color:var(--txt)!important;font-weight:400!important}
+.ms-item[hidden]{display:none!important}
 .ms-item:hover{background:var(--pri-l)}
 .ms-item input[type=checkbox]{width:15px;height:15px;margin:0;accent-color:var(--pri);flex-shrink:0}
 
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;padding:10px;background:#f8fafc;border-radius:10px;border:1px solid var(--border)}
 .toolbar input[type=search],.toolbar select,.toolbar input[type=date]{flex:1;min-width:130px;max-width:190px}
-.tbl-wrap{overflow-x:auto;margin-top:8px;border-radius:10px;border:1px solid var(--border);-webkit-overflow-scrolling:touch}
+.tbl-wrap{overflow:auto;max-height:calc(100vh - 280px);min-height:180px;margin-top:8px;border-radius:10px;border:1px solid var(--border);-webkit-overflow-scrolling:touch;scroll-behavior:smooth;scrollbar-width:thin;scrollbar-color:#94a3b8 #f1f5f9}
+.modal .tbl-wrap{max-height:52vh;min-height:120px}
+.tbl-wrap::-webkit-scrollbar{width:10px;height:10px}
+.tbl-wrap::-webkit-scrollbar-track{background:#f1f5f9;border-radius:8px}
+.tbl-wrap::-webkit-scrollbar-thumb{background:#94a3b8;border-radius:8px;border:2px solid #f1f5f9}
+.tbl-wrap::-webkit-scrollbar-thumb:hover{background:#64748b}
 table{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
 th,td{padding:10px 12px;text-align:right;border-bottom:1px solid var(--border);white-space:nowrap}
-th{background:#f1f5f9;color:var(--pri-d);font-weight:600;font-size:12.5px;user-select:none}
+th{background:#f1f5f9;color:var(--pri-d);font-weight:600;font-size:12.5px;user-select:none;position:sticky;top:0;z-index:10;box-shadow:0 1px 0 var(--border)}
 th[data-sort]{cursor:pointer}
 th[data-sort]:hover{background:#e2e8f0}
 tbody tr:nth-child(even){background:#fafbfc}
@@ -146,7 +152,9 @@ th.col-m,td.col-m{
   width:46px;min-width:46px;
   border-left:2px solid #cbd5e1!important;
   font-variant-numeric:tabular-nums;
+  position:sticky;right:0;z-index:5;
 }
+thead th.col-m{z-index:15}
 tbody tr:hover td.col-m{background:#dbeafe!important;color:var(--pri-d)!important}
 
 /* الصفوف المحذوفة باللون الرمادي */
