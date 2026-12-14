@@ -1,7 +1,7 @@
 "use strict";
 /* حماية من التضمين داخل إطار (Clickjacking): CSP عبر meta لا يدعم frame-ancestors */
 if (window.top !== window.self) { document.documentElement.innerHTML = ""; throw new Error("framed"); }
-const API = "https://script.google.com/macros/s/AKfycbwJPd74iVawG4P-w2bOmFEfTuVugP2cYA4VhBSkz0K5EHNFo7l1Wqx2FcesgvCH6I4uyw/exec";
+const API = "https://script.google.com/macros/s/AKfycbyRckd6pgD6h1zkiO2T326LmhLHoJN1mYLkLmuq36RuMo6MWWs1xE8Oam-FevfJcyvUkg/exec";
 const PAGE = 50, IDLE_MS = 15 * 60 * 1000, PENDING_KEY = "wms_pending_ops";
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -459,7 +459,6 @@ function nav(id, opts) {
   $("secTitle").textContent = TITLES[id] || "";
   $("whPickerBox").hidden = NO_WH_PICKER.includes(id);
   window.scrollTo({ top: 0, behavior: "instant" });
-  fitTables();
   document.querySelectorAll(".tbl-wrap").forEach(w => { w.scrollLeft = 0; });
 
   if (id === "movs") paintMovs();
@@ -654,32 +653,7 @@ function draw(key) {
       ? `<button class="btn-sm" data-pg="${key}" data-d="-1" ${p.page <= 1 ? "disabled" : ""}>السابق</button><span>صفحة <b>${p.page}</b> من <b>${n}</b> — إجمالي السجلات: <b>${p.rows.length}</b></span><button class="btn-sm" data-pg="${key}" data-d="1" ${p.page >= n ? "disabled" : ""}>التالي</button>`
       : "";
   }
-  fitTables();
 }
-
-let _fitRaf = 0;
-function fitTables() {
-  if (_fitRaf) cancelAnimationFrame(_fitRaf);
-  _fitRaf = requestAnimationFrame(() => {
-    _fitRaf = 0;
-    document.querySelectorAll(".tbl-wrap").forEach(wrap => {
-      if (wrap.offsetParent === null || wrap.closest(".modal")) return;
-      const sec = wrap.closest(".sec") || wrap.parentElement;
-      let belowH = 0;
-      if (sec) {
-        let el = wrap.nextElementSibling;
-        while (el) {
-          if (el.offsetParent !== null) belowH += el.offsetHeight + 10;
-          el = el.nextElementSibling;
-        }
-      }
-      const rect = wrap.getBoundingClientRect();
-      const avail = Math.floor(window.innerHeight - rect.top - belowH - 20);
-      wrap.style.maxHeight = Math.max(200, avail) + "px";
-    });
-  });
-}
-window.addEventListener("resize", fitTables);
 function sortHeaders(arr, key) {
   return arr.map((c, i) => {
     if (c === "م") return `<th class="col-m">م</th>`;
